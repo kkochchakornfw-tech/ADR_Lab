@@ -61,7 +61,7 @@ export default function AdrLog({ patients, onPick, onEdit, onPrint, onDelete }) 
           {ADR_OUTCOMES.map((o) => (
             <div key={o.value} role="listitem" className={`adr-sum-item tone-${o.tone}`}>
               <b>{rows.filter((p) => (p.adrSummary || 'No ADR') === o.value).length}</b>
-              <span>{o.value}<small>{o.th}</small></span>
+              <span>{o.label || o.value}<small>{o.th}</small></span>
             </div>
           ))}
         </div>

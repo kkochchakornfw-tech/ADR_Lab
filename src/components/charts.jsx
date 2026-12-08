@@ -77,7 +77,7 @@ export function DailyStack({ items, dateOf, ym, keys, title }) {
                   </div>
                   {hover === c.iso && c.total > 0 && (
                     <div className={`dstack-tip${c.day > days - 6 ? ' left' : ''}`} role="tooltip">
-                      <b>{c.day} {MONTHS_TH_SHORT[m - 1]} {String(y + 543).slice(2)}</b>
+                      <b>{thDate(c.iso)}</b>
                       {keys.map((k, i) => c.counts[i] > 0 && (
                         <div key={k}><i style={{ background: PGX_COLORS[k] }} aria-hidden />{k}<span>{c.counts[i]}</span></div>
                       ))}
@@ -102,7 +102,7 @@ const shiftYm = (ym, n) => {
   const d = new Date(y, m - 1 + n, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
-const ymShort = (ym) => { const [y, m] = ym.split('-').map(Number); return `${MONTHS_TH_SHORT[m - 1]} ${String(y + 543).slice(2)}`; };
+const ymShort = (ym) => { const [y, m] = ym.split('-').map(Number); return `${MONTHS_TH_SHORT[m - 1]} ${y}`; };
 
 /**
  * Stacked columns per month, segments coloured by PGx result.
@@ -223,4 +223,60 @@ export function MonthlyStack({ items, dateOf, endYm, count = 12, keys, groups, t
 export function Pct({ n, d }) {
   if (!d) return <span className="muted">–</span>;
   return <span className="pct"><b>{Math.round((n / d) * 1000) / 10}%</b><span className="muted"> ({n}/{d})</span></span>;
+}
+
+/**
+ * Part-to-whole ring for a few parts (here Negative vs Positive for one month).
+ * Each slice is labelled with its name, count and percent beside the ring, so colour is never the only cue.
+ */
+export function Donut({ parts, title, empty }) {
+  const [hover, setHover] = useState(null);
+  const total = parts.reduce((s, p) => s + p.n, 0);
+  const pct = (n) => (total ? Math.round((n / total) * 1000) / 10 : 0);
+  if (!total) return <div className="small muted" style={{ padding: '24px 0' }}>{empty}</div>;
+
+  const R = 70, W = 22, C = 2 * Math.PI * R;
+  const shown = parts.filter((p) => p.n > 0);
+  const gap = shown.length > 1 ? 2 : 0; // 2px surface gap between slices
+  let at = 0;
+  const arcs = shown.map((p) => {
+    const len = (p.n / total) * C;
+    const a = { ...p, dash: Math.max(len - gap, 0.5), offset: -at };
+    at += len;
+    return a;
+  });
+  const lead = hover ? parts.find((p) => p.label === hover) : shown[0];
+
+  return (
+    <figure className="donut" aria-label={`${title}: ${parts.map((p) => `${p.label} ${p.n} (${pct(p.n)}%)`).join(', ')}`}>
+      <svg viewBox="0 0 180 180" width="180" height="180" role="img" aria-hidden>
+        <circle cx="90" cy="90" r={R} fill="none" stroke="var(--surface-2)" strokeWidth={W} />
+        <g transform="rotate(-90 90 90)">
+          {arcs.map((a) => (
+            <circle
+              key={a.label}
+              cx="90" cy="90" r={R} fill="none"
+              stroke={a.color} strokeWidth={hover === a.label ? W + 4 : W}
+              strokeDasharray={`${a.dash} ${C}`} strokeDashoffset={a.offset}
+              onMouseEnter={() => setHover(a.label)} onMouseLeave={() => setHover(null)}
+              style={{ cursor: 'default', transition: 'stroke-width 120ms ease' }}
+            />
+          ))}
+        </g>
+        <text x="90" y="86" textAnchor="middle" className="donut-val">{pct(lead.n)}%</text>
+        <text x="90" y="106" textAnchor="middle" className="donut-lab">{lead.label}</text>
+      </svg>
+      <figcaption className="donut-legend">
+        {parts.map((p) => (
+          <div key={p.label} className={hover === p.label ? 'on' : ''} onMouseEnter={() => setHover(p.label)} onMouseLeave={() => setHover(null)}>
+            <i style={{ background: p.color }} aria-hidden />
+            <span className="l">{p.label}</span>
+            <b>{pct(p.n)}%</b>
+            <span className="n">{p.n} เคส</span>
+          </div>
+        ))}
+        <div className="tot"><span className="l">รวม</span><b>{total}</b><span className="n">เคส</span></div>
+      </figcaption>
+    </figure>
+  );
 }

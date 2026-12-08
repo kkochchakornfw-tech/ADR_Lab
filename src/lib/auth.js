@@ -10,10 +10,10 @@
  * filled into "เภสัชกรผู้ติดตาม".
  */
 export const STAFF = [
-  { id: '000001', password: 'demo-pharm-01', name: 'ภก.ทดสอบ ระบบ' },
+  { id: "000001", password: "demo", name: "ภก.ทดสอบ ระบบ" },
 ];
 
-const SESSION_KEY = 'adr_app_session';
+const SESSION_KEY = "adr_app_session";
 
 export function checkLogin(id, password) {
   const u = STAFF.find((s) => s.id === id.trim() && s.password === password);
@@ -24,12 +24,16 @@ export function loadSession() {
   try {
     const raw = sessionStorage.getItem(SESSION_KEY);
     return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 export function saveSession(user) {
   try {
     if (user) sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
     else sessionStorage.removeItem(SESSION_KEY);
-  } catch { /* private mode: stay signed in for this tab only */ }
+  } catch {
+    /* private mode: stay signed in for this tab only */
+  }
 }

@@ -4,7 +4,7 @@ import { categoryOf, MONTHS_TH, todayIso, geneOf } from '../lib/data.js';
 import { MonthlyStack, PGX_COLORS } from '../components/charts.jsx';
 
 export const DRUG_LIST = ['Allopurinol', 'Carbamazepine'];
-export const monthLabel = (v) => { const [y, m] = v.split('-'); return `${MONTHS_TH[+m - 1]} ${+y + 543}`; };
+export const monthLabel = (v) => { const [y, m] = v.split('-'); return `${MONTHS_TH[+m - 1]} ${+y}`; };
 
 export function MonthPicker({ items, monthOf, value, onChange }) {
   const months = useMemo(() => {
@@ -63,12 +63,6 @@ export function DoctorList({ title, list }) {
     </div>
   );
 }
-
-/** Two columns per month on the monthly charts: one per drug. */
-export const DRUG_GROUPS = [
-  { id: 'Allopurinol', label: 'Allopurinol', short: 'Allo', test: (p) => p.drug === 'Allopurinol' },
-  { id: 'Carbamazepine', label: 'Carbamazepine', short: 'Carba', test: (p) => p.drug === 'Carbamazepine' },
-];
 
 /** One headline ratio with its parts underneath. */
 export function KpiCard({ title, sub, n, d, rows, note }) {
@@ -157,19 +151,24 @@ export default function Dashboard({ patients }) {
           </div>
         </section>
 
-        <section className="panel span-2">
-          <div className="panel-head"><h2><BarChart3 size={16} aria-hidden /> ผลยีนรายเดือน</h2></div>
-          <div className="panel-body">
-            <MonthlyStack items={started} dateOf={(p) => p.startDate} endYm={ym} keys={KEYS} groups={DRUG_GROUPS} title="ผู้ป่วยเริ่มยาต่อเดือน · แต่ละเดือนมี 2 แท่ง: Allo และ Carba" />
-          </div>
-        </section>
+        {/* one card per drug: monthly chart, then ordering doctors */}
+        {DRUG_LIST.map((d) => (
+          <section className="panel" key={`chart-${d}`}>
+            <div className="panel-head"><h2><BarChart3 size={16} aria-hidden /> ผลยีนรายเดือน · {d} <span className="muted" style={{ fontWeight: 400 }}>{geneOf(d)}</span></h2></div>
+            <div className="panel-body">
+              <MonthlyStack items={started.filter((p) => p.drug === d)} dateOf={(p) => p.startDate} endYm={ym} keys={KEYS} title={`ผู้ป่วยเริ่มยา ${d} ต่อเดือน`} />
+            </div>
+          </section>
+        ))}
 
-        <section className="panel span-2">
-          <div className="panel-head"><h2><Stethoscope size={16} aria-hidden /> ตามแพทย์ผู้สั่งยา · {monthLabel(ym)}</h2></div>
-          <div className="panel-body">
-            <DoctorList title="แพทย์ผู้สั่งยา" list={inMonth} />
-          </div>
-        </section>
+        {DRUG_LIST.map((d) => (
+          <section className="panel" key={`doc-${d}`}>
+            <div className="panel-head"><h2><Stethoscope size={16} aria-hidden /> แพทย์ผู้สั่งยา · {d} · {monthLabel(ym)}</h2></div>
+            <div className="panel-body">
+              <DoctorList title={`แพทย์ผู้สั่งยา ${d}`} list={inMonth.filter((p) => p.drug === d)} />
+            </div>
+          </section>
+        ))}
       </div>
     </>
   );

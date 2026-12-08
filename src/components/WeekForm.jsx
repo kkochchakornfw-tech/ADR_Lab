@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { PhoneMissed, CalendarClock, RotateCcw } from 'lucide-react';
+import { PhoneMissed, CalendarClock, RotateCcw, UserX } from 'lucide-react';
+import { DateInput } from './ui.jsx';
 import {
   CHANNELS, ADR_OUTCOMES, COMPLIANCE, MONITOR_NORMAL, MONITOR_SYMPTOMS, chipsOf, toggleChip, symptomsOf,
-  addDays, thShort, thDate, todayIso, daysBetween, lastPharmacist, channelTh,
+  addDays, thShort, thDate, todayIso, daysBetween, lastPharmacist,
 } from '../lib/data.js';
 
 function Chip({ on, tone, onClick, children }) {
@@ -18,7 +19,7 @@ function Chip({ on, tone, onClick, children }) {
  * channel · informant · ADR result · pharmacist, then compliance and ADR-monitor chips that
  * write into the note.
  */
-export function WeekCard({ wk, cell, value, onChange, idPrefix }) {
+export function WeekCard({ wk, cell, value, onChange, idPrefix, canLose = true }) {
   const today = todayIso();
   const recorded = cell.state === 'done';
   const future = !recorded && cell.date > today;
@@ -38,7 +39,9 @@ export function WeekCard({ wk, cell, value, onChange, idPrefix }) {
   const symptoms = symptomsOf(value);
   const late = cell.state === 'over' ? daysBetween(cell.date, today) : 0;
 
-  const status = recorded
+  const lost = cell.state === 'lost';
+  const status = lost ? <span className="wk-status over">ติดตามไม่ได้</span>
+    : recorded
     ? <span className="wk-status done">บันทึกแล้ว {value.callDate ? thShort(value.callDate) : ''}</span>
     : cell.state === 'due' ? <span className="wk-status due">โทรวันนี้</span>
     : cell.state === 'over' ? <span className="wk-status over">เกินกำหนด {late} วัน</span>
@@ -54,9 +57,21 @@ export function WeekCard({ wk, cell, value, onChange, idPrefix }) {
           กำหนดโทร {thDate(cell.date)}
           {cell.moved && <span className="moved-tag"> · เลื่อนจาก {thShort(cell.planned)}</span>}
         </span>
+        {!recorded && !lost && canLose && (
+          <button type="button" className="btn btn-quiet btn-sm wk-lost-btn" onClick={() => onChange({ ...value, lost: true })}>
+            <UserX size={16} aria-hidden /> ติดตามไม่ได้
+          </button>
+        )}
       </header>
 
-      {!open ? (
+      {lost ? (
+        <div className="wk-lost">
+          <label className="wk-field">
+            <span>เหตุผลที่ติดตามไม่ได้ (ปิดเคสที่ {wk.label} สัปดาห์ถัดไปไม่ต้องติดตาม)</span>
+            <textarea className="textarea" rows={2} autoFocus placeholder="เช่น โทรไม่ติด 3 ครั้ง / เปลี่ยนเบอร์ / ย้ายไปรักษาที่อื่น" aria-label={`เหตุผลที่ติดตามไม่ได้ ${wk.label}`} value={value.lostNote || ''} onChange={(e) => onChange({ ...value, lostNote: e.target.value })} />
+          </label>
+        </div>
+      ) : !open ? (
         <div className="wk-wait">
           <span>ยังไม่ถึงกำหนดโทรติดตาม (ถึงกำหนดวันที่ {thDate(cell.date)})</span>
           <button type="button" className="btn btn-quiet btn-sm" onClick={() => setOpen(true)}>บันทึกล่วงหน้า</button>
@@ -91,7 +106,7 @@ export function WeekCard({ wk, cell, value, onChange, idPrefix }) {
               {ADR_OUTCOMES.map((o) => (
                 <label key={o.value} className={`opt tone-${o.tone}`}>
                   <input type="radio" name={`${idPrefix}-adr`} checked={recorded && value.adr === o.value} onChange={() => edit({ adr: o.value })} />
-                  {o.value}
+                  {o.label || o.value}
                 </label>
               ))}
             </fieldset>
@@ -103,7 +118,7 @@ export function WeekCard({ wk, cell, value, onChange, idPrefix }) {
               </label>
               <label className="wk-field">
                 <span>วันที่โทร</span>
-                <input type="date" className="input input-sm" value={value.callDate || ''} max={today} onChange={(e) => edit({ callDate: e.target.value })} />
+                <DateInput className="input input-sm" value={value.callDate || ''} max={today} onChange={(v) => edit({ callDate: v })} />
               </label>
             </div>
           </div>
@@ -130,52 +145,18 @@ export function WeekCard({ wk, cell, value, onChange, idPrefix }) {
         </>
       )}
 
-      {!recorded && cell.state !== 'later' && <Reschedule value={value} onChange={onChange} planned={cell.planned} label={wk.label} />}
+      {lost && (
+        <div className="wk-foot">
+          <button type="button" className="btn btn-quiet btn-sm" onClick={() => onChange({ ...value, lost: false, lostNote: '' })}>ยกเลิก “ติดตามไม่ได้” {wk.label}</button>
+        </div>
+      )}
+      {!recorded && !lost && cell.state !== 'later' && <Reschedule value={value} onChange={onChange} planned={cell.planned} label={wk.label} />}
       {recorded && (
         <div className="wk-foot">
           <button type="button" className="btn btn-quiet btn-sm" onClick={() => onChange({ ...value, done: false, pharm: '', note: '', callDate: '' })}>ล้างการบันทึก {wk.label}</button>
         </div>
       )}
     </article>
-  );
-}
-
-/** Every call round of one patient, newest first: recorded results and no-answer attempts. */
-export function CallHistory({ patient: p, cells }) {
-  const rows = [];
-  cells.forEach((c) => {
-    const w = p[`${c.id}Data`] || {};
-    if (c.state === 'done') rows.push({ key: c.id, wk: c.label, date: w.callDate || c.date, w });
-    (w.tries || []).forEach((t, i) => rows.push({ key: `${c.id}-t${i}`, wk: c.label, date: t, miss: true }));
-  });
-  rows.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  if (!rows.length) return <p className="small muted" style={{ margin: 0 }}>ยังไม่มีการโทรติดตาม</p>;
-  return (
-    <div className="table-wrap">
-      <table className="hist">
-        <thead>
-          <tr><th>รอบ</th><th>วันที่โทร</th><th>ผล</th><th>ช่องทาง / ผู้ให้ข้อมูล</th><th>บันทึก</th><th>เภสัชกร</th></tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.key} className={r.miss ? 'miss' : ''}>
-              <td><b>{r.wk}</b></td>
-              <td className="tabular">{thDate(r.date)}</td>
-              {r.miss ? (
-                <td colSpan={4} className="muted">โทรไม่ติด · เลื่อนวันโทร</td>
-              ) : (
-                <>
-                  <td><span className={`adr-pill tone-${(ADR_OUTCOMES.find((o) => o.value === r.w.adr) || ADR_OUTCOMES[0]).tone}`}>{r.w.adr}</span></td>
-                  <td className="small">{channelTh(r.w)}<div className="muted">{r.w.resp === 'relative' ? `ญาติ${r.w.rel ? ` (${r.w.rel})` : ''}` : 'ผู้ป่วย'}</div></td>
-                  <td className="hist-note">{r.w.note || '-'}</td>
-                  <td className="small">{r.w.pharm || '-'}</td>
-                </>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 
@@ -213,7 +194,7 @@ export function Reschedule({ value, onChange, planned, label }) {
           <div className="reschedule-row">
             <CalendarClock size={16} aria-hidden className="muted" />
             <b>โทรใหม่วันที่</b>
-            <input type="date" className="input" value={newDate} min={today} onChange={(e) => setNewDate(e.target.value)} aria-label={`วันโทรใหม่ของ ${label}`} autoFocus />
+            <DateInput className="input" value={newDate} min={today} onChange={(v) => setNewDate(v)} aria-label={`วันโทรใหม่ของ ${label}`} autoFocus />
             <span className="quick">
               {[1, 2, 3].map((n) => {
                 const d = addDays(today, n);

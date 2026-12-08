@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { Pencil, Trash2, PhoneCall, IdCard, Play } from 'lucide-react';
-import { PgxBadge, Empty } from '../components/ui.jsx';
-import { categoryOf, thDate, geneOf, daysBetween, todayIso } from '../lib/data.js';
+import { useEffect, useRef, useState } from 'react';
+import { Pencil, Trash2, IdCard, Play, CheckCircle2, RotateCcw, CalendarDays, X } from 'lucide-react';
+import { PgxBadge, Empty, DateInput } from '../components/ui.jsx';
+import { categoryOf, isActive, thDate, geneOf, daysBetween, todayIso } from '../lib/data.js';
 
 function NotifyState({ p }) {
   if (p.pgxResult === 'Waiting') {
@@ -14,24 +14,97 @@ function NotifyState({ p }) {
       </>
     );
   }
-  return p.notifyStatus === 'โทรแจ้งผลแล้ว'
-    ? <span className="badge neg"><PhoneCall size={16} aria-hidden /> โทรแจ้งผลแล้ว</span>
-    : <span className="badge over">ยังไม่ได้แจ้ง</span>;
+  return null;
 }
 
-export default function LabLog({ patients, onEdit, onDelete, onStart }) {
+const DATE_FIELDS = [['orderDate', 'ส่งตรวจ'], ['labResultDate', 'ผลออก'], ['notifyDate', 'แจ้งผล']];
+const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const shift = (iso, n) => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() + n); return isoOf(d); };
+
+/** Calendar-icon button that opens a small panel: which date, from–to, quick picks. */
+function DateFilter({ value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+
+  const t = todayIso();
+  const monthStart = `${t.slice(0, 7)}-01`;
+  const quick = [
+    ['วันนี้', t, t],
+    ['เมื่อวาน', shift(t, -1), shift(t, -1)],
+    ['7 วันล่าสุด', shift(t, -6), t],
+    ['เดือนนี้', monthStart, t],
+  ];
+  const active = value.from || value.to;
+  const fieldName = DATE_FIELDS.find(([k]) => k === value.field)[1];
+  const label = !active ? 'ทุกวันที่'
+    : value.from === value.to ? `${fieldName} ${thDate(value.from)}`
+    : `${fieldName} ${value.from ? thDate(value.from) : '…'} – ${value.to ? thDate(value.to) : '…'}`;
+  const set = (patch) => onChange({ ...value, ...patch });
+
+  return (
+    <div className="date-filter" ref={ref}>
+      <button type="button" className={`btn btn-secondary df-btn${active ? ' on' : ''}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((o) => !o)} title="กรองตามวันที่">
+        <CalendarDays size={16} aria-hidden /> <span>{label}</span>
+      </button>
+      {active && (
+        <button type="button" className="icon-btn df-clear" onClick={() => onChange({ ...value, from: '', to: '' })} aria-label="ล้างตัวกรองวันที่" title="ล้างตัวกรองวันที่"><X size={16} /></button>
+      )}
+      {open && (
+        <div className="df-pop" role="dialog" aria-label="กรองตามวันที่">
+          <div className="df-row">
+            <span className="filter-label">ตามวันที่</span>
+            <div className="segmented" role="group" aria-label="กรองตามวันที่ใด">
+              {DATE_FIELDS.map(([k, l]) => <button type="button" key={k} aria-pressed={value.field === k} onClick={() => set({ field: k })}>{l}</button>)}
+            </div>
+          </div>
+          <div className="df-chips">
+            {quick.map(([l, f, to]) => (
+              <button type="button" key={l} className="chip-pick" aria-pressed={value.from === f && value.to === to} onClick={() => set({ from: f, to })}>{l}</button>
+            ))}
+          </div>
+          <div className="df-range">
+            <label><span className="filter-label">ตั้งแต่</span><DateInput value={value.from} max={value.to || undefined} onChange={(v) => set({ from: v })} /></label>
+            <label><span className="filter-label">ถึง</span><DateInput value={value.to} min={value.from || undefined} onChange={(v) => set({ to: v })} /></label>
+          </div>
+          <div className="df-foot">
+            <button type="button" className="btn btn-secondary" onClick={() => onChange({ ...value, from: '', to: '' })}>ล้าง</button>
+            <button type="button" className="btn btn-primary" onClick={() => setOpen(false)}>เสร็จ</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function LabLog({ patients, onEdit, onDelete, onStart, onClose, onReopen }) {
   const [view, setView] = useState('open');
   const [drug, setDrug] = useState('all');
+  const [range, setRange] = useState({ field: 'orderDate', from: '', to: '' });
   const pending = patients.filter((p) => categoryOf(p) === 'pending');
-  const isOpen = (p) => p.pgxResult === 'Waiting' || p.notifyStatus !== 'โทรแจ้งผลแล้ว' || (p.pgxResult === 'Positive' && (!p.allergyCardIssued || !p.posImedRecorded));
-  const rows = pending.filter((p) => (drug === 'all' || p.drug === drug) && (view === 'all' ? true : view === 'open' ? isOpen(p) : !isOpen(p)));
+  /* a case stays open until someone presses "ปิดเคส" */
+  const isOpen = isActive;
+  const inRange = (p) => {
+    if (!range.from && !range.to) return true;
+    const d = p[range.field];
+    if (!d || d === '-') return false;
+    return (!range.from || d >= range.from) && (!range.to || d <= range.to);
+  };
+  const rows = pending.filter((p) => (drug === 'all' || p.drug === drug) && (view === 'all' ? true : view === 'open' ? isOpen(p) : !isOpen(p)) && inRange(p));
 
   return (
     <>
       <header className="page-head">
         <div>
           <h1>Trigger tool</h1>
-          <p>ส่งตรวจยีนแล้ว แพทย์ยังไม่เริ่มยา · ติดตามจนผลออกและโทรแจ้งผู้ป่วย</p>
+          <p>ส่งตรวจยีนแล้ว แพทย์ยังไม่เริ่มยา · รายการค้างไว้จนกว่าจะกดปิดเคส</p>
         </div>
       </header>
 
@@ -43,15 +116,16 @@ export default function LabLog({ patients, onEdit, onDelete, onStart }) {
             ))}
           </div>
           <div className="segmented" role="group" aria-label="แสดงรายการ">
-            {[['open', 'ยังไม่เสร็จ'], ['done', 'แจ้งผลแล้ว'], ['all', 'ทั้งหมด']].map(([v, l]) => (
+            {[['open', 'ยังไม่ปิดเคส'], ['done', 'ปิดเคสแล้ว'], ['all', 'ทั้งหมด']].map(([v, l]) => (
               <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{l}</button>
             ))}
           </div>
+          <DateFilter value={range} onChange={setRange} />
           <span className="small muted" style={{ marginLeft: 'auto' }}>{rows.length} รายการ</span>
         </div>
         {rows.length === 0 ? (
           <Empty title={pending.length ? 'ไม่มีรายการในมุมมองนี้' : 'ยังไม่มีรายการส่งตรวจยีน'}>
-            {pending.length ? 'เลือกมุมมองอื่นด้านบน' : 'เพิ่มผู้ป่วยแล้วเลือก “ส่งตรวจยีนแล้ว ยังไม่เริ่มยา”'}
+            {pending.length ? 'เลือกมุมมองหรือช่วงวันที่อื่นด้านบน' : 'เพิ่มผู้ป่วยแล้วเลือก “ส่งตรวจยีนแล้ว ยังไม่เริ่มยา”'}
           </Empty>
         ) : (
           <div className="table-wrap">
@@ -64,8 +138,8 @@ export default function LabLog({ patients, onEdit, onDelete, onStart }) {
                   <th>ส่งตรวจ</th>
                   <th>ผลยีน</th>
                   <th>ผลออก</th>
-                  <th>การแจ้งผล</th>
-                  <th>ผู้แจ้ง / วันที่</th>
+                  <th>สถานะ</th>
+                  <th>วันที่แจ้งผล</th>
                   <th><span className="sr-only">จัดการ</span></th>
                 </tr>
               </thead>
@@ -87,6 +161,7 @@ export default function LabLog({ patients, onEdit, onDelete, onStart }) {
                     </td>
                     <td>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+                        {!isOpen(p) && <span className="badge plain"><CheckCircle2 size={16} aria-hidden /> ปิดเคส{p.closedAt ? ` ${thDate(p.closedAt)}` : ''}</span>}
                         <NotifyState p={p} />
                         {p.pgxResult === 'Positive' && (p.allergyCardIssued
                           ? <span className="badge plain"><IdCard size={16} aria-hidden /> ให้บัตรแพ้ยาแล้ว</span>
@@ -96,16 +171,16 @@ export default function LabLog({ patients, onEdit, onDelete, onStart }) {
                           : <span className="badge over">ยังไม่บันทึก IMED</span>)}
                       </div>
                     </td>
-                    <td className="small">
-                      {p.notifyPharm && p.notifyPharm !== 'N/A' ? p.notifyPharm : '-'}
-                      <div className="muted tabular">{thDate(p.notifyDate)}</div>
-                    </td>
+                    <td className="tabular">{thDate(p.notifyDate)}</td>
                     <td>
                       <div className="row-actions">
                         {p.pgxResult !== 'Waiting' && p.pgxResult !== 'Positive' && (
                           <button className="icon-btn" onClick={() => onStart(p)} aria-label={`แพทย์เริ่มยาแล้ว: ย้าย ${p.name} ไปติดตาม ADR`} title="แพทย์เริ่มยาแล้ว → ติดตาม ADR"><Play size={16} /></button>
                         )}
                         <button className="icon-btn" onClick={() => onEdit(p)} aria-label={`แก้ไข ${p.name}`} title="แก้ไข"><Pencil size={16} /></button>
+                        {isOpen(p)
+                          ? <button className="icon-btn" onClick={() => onClose(p)} aria-label={`ปิดเคส ${p.name}`} title="ปิดเคส"><CheckCircle2 size={16} /></button>
+                          : <button className="icon-btn" onClick={() => onReopen(p)} aria-label={`เปิดเคส ${p.name} อีกครั้ง`} title="เปิดเคสอีกครั้ง"><RotateCcw size={16} /></button>}
                         <button className="icon-btn danger" onClick={() => onDelete(p)} aria-label={`ลบ ${p.name}`} title="ลบ"><Trash2 size={16} /></button>
                       </div>
                     </td>

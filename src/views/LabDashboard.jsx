@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Stethoscope, BarChart3, ShieldCheck, ListChecks, Pencil } from 'lucide-react';
+import { Stethoscope, BarChart3, ShieldCheck, ListChecks, Pencil, PieChart } from 'lucide-react';
 import { categoryOf, todayIso, thDate, geneOf } from '../lib/data.js';
-import { MonthlyStack, PGX_COLORS } from '../components/charts.jsx';
+import { MonthlyStack, Donut, PGX_COLORS } from '../components/charts.jsx';
 import { MonthPicker, KpiTiles, KpiCard, DoctorList, DRUG_LIST, monthLabel } from './Dashboard.jsx';
 import { Empty } from '../components/ui.jsx';
 
-const orderMonth = (p) => (p.orderDate || '').slice(0, 7);
-const called = (p) => p.notifyStatus === 'โทรแจ้งผลแล้ว';
-/** Positive closed loop: called to notify AND recorded in IMED. Either one missing does not count. */
-const closed = (p) => called(p) && !!p.posImedRecorded;
+/* month of the gene test; a case that later started the drug keeps the test date it had in the Trigger tool */
+const testDate = (p) => p.geneOrderDate || p.orderDate || '';
+const orderMonth = (p) => testDate(p).slice(0, 7);
+const isGeneTest = (p) => categoryOf(p) === 'pending' || !!p.fromTrigger;
+/** Positive KPI: recorded in IMED (patients are not usually called to be told the result). */
+const imed = (p) => !!p.posImedRecorded;
 const KEYS = ['Negative', 'Positive', 'Waiting'];
 
 function Done({ on, by, at, extra, text }) {
@@ -25,7 +27,7 @@ function Done({ on, by, at, extra, text }) {
 /** Action positive gene: gene-test cases (drug not started), one page per drug. */
 export default function LabDashboard({ patients, onEdit }) {
   const [drug, setDrug] = useState(DRUG_LIST[0]);
-  const lab = useMemo(() => patients.filter((p) => categoryOf(p) === 'pending' && p.drug === drug), [patients, drug]);
+  const lab = useMemo(() => patients.filter((p) => isGeneTest(p) && p.drug === drug), [patients, drug]);
   const [ym, setYm] = useState(todayIso().slice(0, 7));
   const inMonth = lab.filter((p) => orderMonth(p) === ym);
   const by = (k) => inMonth.filter((p) => p.pgxResult === k);
@@ -63,22 +65,37 @@ export default function LabDashboard({ patients, onEdit }) {
           <div className="panel-head"><h2><ShieldCheck size={16} aria-hidden /> KPI Positive · {drug}</h2></div>
           <div className="panel-body">
             <KpiCard
-              title="โทรแจ้งผล + บันทึก IMED"
+              title="บันทึก IMED"
               sub={monthLabel(ym)}
-              n={pos.filter(closed).length}
+              n={pos.filter(imed).length}
               d={pos.length}
               rows={[
                 { label: 'Positive', n: pos.length },
-                { label: 'โทรแจ้งแล้ว', n: pos.filter(called).length },
-                { label: 'บันทึก IMED แล้ว', n: pos.filter((p) => p.posImedRecorded).length },
+                { label: 'บันทึก IMED แล้ว', n: pos.filter(imed).length },
                 { label: 'ให้บัตรแพ้ยาแล้ว', n: pos.filter((p) => p.allergyCardIssued).length },
               ]}
-              note="KPI = เคส Positive ที่โทรแจ้งผลแล้ว และ บันทึกใน IMED แล้ว ÷ เคส Positive ทั้งหมด (ขาดอย่างใดอย่างหนึ่งไม่นับ)"
+              note="KPI = เคส Positive ที่บันทึกใน IMED แล้ว ÷ เคส Positive ทั้งหมด"
             />
           </div>
         </section>
 
         <section className="panel">
+          <div className="panel-head"><h2><PieChart size={16} aria-hidden /> สัดส่วนผลยีน · {monthLabel(ym)}</h2></div>
+          <div className="panel-body">
+            {/* this month only: a new month starts from zero */}
+            <Donut
+              title={`สัดส่วน Negative / Positive ของ ${drug} · ${monthLabel(ym)}`}
+              parts={[
+                { label: 'Negative', n: by('Negative').length, color: PGX_COLORS.Negative },
+                { label: 'Positive', n: pos.length, color: PGX_COLORS.Positive },
+              ]}
+              empty="ยังไม่มีผล Negative หรือ Positive ในเดือนนี้"
+            />
+            <p className="note-line" style={{ marginTop: 12 }}>นับเฉพาะผลที่ออกแล้ว (Negative + Positive) ของเดือนที่เลือก ไม่รวม Waiting</p>
+          </div>
+        </section>
+
+        <section className="panel span-2">
           <div className="panel-head"><h2><Stethoscope size={16} aria-hidden /> ตามแพทย์ผู้ส่งตรวจ</h2></div>
           <div className="panel-body">
             <DoctorList title={`แพทย์ผู้ส่งตรวจ ${geneOf(drug)}`} list={inMonth} />
@@ -93,14 +110,13 @@ export default function LabDashboard({ patients, onEdit }) {
             <div className="table-wrap">
               <table className="data">
                 <thead>
-                  <tr><th>ผู้ป่วย</th><th>ผลออก</th><th>โทรแจ้งผล</th><th>บันทึก IMED</th><th>ให้บัตรแพ้ยา</th><th><span className="sr-only">จัดการ</span></th></tr>
+                  <tr><th>ผู้ป่วย</th><th>ผลออก</th><th>บันทึก IMED</th><th>ให้บัตรแพ้ยา</th><th><span className="sr-only">จัดการ</span></th></tr>
                 </thead>
                 <tbody>
                   {pos.map((p) => (
                     <tr key={p.id}>
                       <td><div className="pt-name">{p.name}</div><div className="pt-meta"><span>HN {p.hn}</span><span>{p.orderingDoctor}</span></div></td>
                       <td className="tabular">{thDate(p.labResultDate)}</td>
-                      <td><Done on={called(p)} by={p.notifyPharm !== 'N/A' ? p.notifyPharm : ''} at={p.notifyDate !== '-' ? p.notifyDate : ''} text="โทรแจ้ง" /></td>
                       <td><Done on={p.posImedRecorded} by={p.posImedBy} at={p.posImedAt} extra={p.posImedNote} text="บันทึก IMED " /></td>
                       <td><Done on={p.allergyCardIssued} by={p.allergyCardBy} at={p.allergyCardAt} extra={p.allergyCardNote} text="ให้บัตร" /></td>
                       <td><button className="icon-btn" onClick={() => onEdit(p)} aria-label={`แก้ไข ${p.name}`} title="แก้ไข"><Pencil size={16} /></button></td>
@@ -115,7 +131,7 @@ export default function LabDashboard({ patients, onEdit }) {
         <section className="panel span-2">
           <div className="panel-head"><h2><BarChart3 size={16} aria-hidden /> ผลยีนรายเดือน · {drug}</h2></div>
           <div className="panel-body">
-            <MonthlyStack items={lab} dateOf={(p) => p.orderDate} endYm={ym} keys={KEYS} title="จำนวนส่งตรวจต่อเดือน แยกตามผลยีน" />
+            <MonthlyStack items={lab} dateOf={testDate} endYm={ym} keys={KEYS} title="จำนวนส่งตรวจต่อเดือน แยกตามผลยีน" />
           </div>
         </section>
       </div>

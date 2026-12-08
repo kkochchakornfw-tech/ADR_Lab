@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback, createContext, useContext } from 'react';
-import { AlertTriangle, Phone } from 'lucide-react';
-import { PGX, adrMeta, organizer, thShort, thDate, todayIso, daysBetween } from '../lib/data.js';
+import { AlertTriangle, Phone, CalendarDays } from 'lucide-react';
+import { PGX, adrMeta, adrShort, organizer, thShort, thDate, parseThDate, todayIso, daysBetween } from '../lib/data.js';
 
 export function PgxBadge({ value }) {
   const m = PGX[value] || PGX.Unknown;
@@ -17,7 +17,7 @@ export function AdrLabel({ value }) {
   return (
     <span className={`tone-${m.tone}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
       <i className="adr-dot" aria-hidden />
-      <span className="adr-text">{m.value}</span>
+      <span className="adr-text">{adrShort(value)}</span>
     </span>
   );
 }
@@ -39,6 +39,7 @@ const STATE_TEXT = {
   later: 'ยังไม่ถึงกำหนด',
   skip: 'ไม่ต้องติดตามสัปดาห์นี้ (ผลยีน Negative)',
   hold: 'รอผลตรวจยีนก่อนเริ่มติดตาม',
+  lost: 'ติดตามไม่ได้ (ปิดเคส)',
 };
 
 /**
@@ -55,7 +56,7 @@ export function WeekStrip({ patient, onPick, today = todayIso() }) {
         const body = (
           <>
             <b>{c.label}</b>
-            <span>{c.state === 'done' ? (c.data?.adr === 'No ADR' ? 'ปกติ' : c.data?.adr) : c.date ? thShort(c.date).split(' ').slice(0, 2).join(' ') : ''}</span>
+            <span>{c.state === 'done' ? (c.data?.adr === 'No ADR' ? 'ปกติ' : c.data?.adr) : c.state === 'lost' ? 'ติดตามไม่ได้' : c.date ? thShort(c.date).split(' ').slice(0, 2).join(' ') : ''}</span>
           </>
         );
         return onPick && c.state !== 'hold' ? (
@@ -71,7 +72,7 @@ export function WeekStrip({ patient, onPick, today = todayIso() }) {
 /** Result pill: a tinted chip coloured by the ADR outcome. */
 export function AdrPill({ value }) {
   const m = adrMeta(value);
-  return <span className={`adr-pill tone-${m.tone}`}>{m.value}</span>;
+  return <span className={`adr-pill tone-${m.tone}`}>{adrShort(value)}</span>;
 }
 
 /**
@@ -84,6 +85,14 @@ export function WeekCell({ cell: c, onPick, today = todayIso() }) {
   let body;
   if (c.state === 'skip') {
     body = <span className="wc-muted">—</span>;
+  } else if (c.state === 'lost') {
+    body = (
+      <>
+        <span className="wc-date">{thDate(c.date)}</span>
+        <span className="wc-status over">ติดตามไม่ได้</span>
+        {w?.lostNote && <span className="wc-note" title={w.lostNote}>{w.lostNote}</span>}
+      </>
+    );
   } else if (c.state === 'hold') {
     body = <><span className="wc-date">{thDate(c.date)}</span><span className="wc-muted">รอผลยีน</span></>;
   } else if (c.state === 'done') {
@@ -201,5 +210,74 @@ export function Field({ label, required, children, error, className = '' }) {
       {children}
       {error && <span className="err">{error}</span>}
     </label>
+  );
+}
+
+/**
+ * Date field that always reads dd/mm/yyyy (Christian era), whatever the browser locale.
+ * The value in and out stays an ISO date (yyyy-mm-dd); the calendar button opens the native picker.
+ */
+export function DateInput({ value, onChange, min, max, className = 'input', ...rest }) {
+  const show = (iso) => (iso && iso !== '-' ? thDate(iso) : '');
+  const [text, setText] = useState(show(value));
+  const pickerRef = useRef(null);
+  /* follow outside changes (picker, reset) without rewriting what the person is typing */
+  useEffect(() => { setText((t) => (parseThDate(t) === (value || null) ? t : show(value))); }, [value]);
+
+  const inRange = (iso) => (!min || iso >= min) && (!max || iso <= max);
+  const parsed = parseThDate(text);
+  const bad = text.trim() !== '' && (!parsed || !inRange(parsed));
+  const commit = (iso) => { if (iso && inRange(iso) && iso !== value) onChange(iso); };
+
+  const type = (raw) => {
+    /* the slashes fill themselves in: typing 27112026 gives 27/11/2026 */
+    let t = raw.replace(/[.\-]/g, '/').replace(/[^\d/]/g, '').replace(/\/{2,}/g, '/').slice(0, 10);
+    const adding = t.length > text.length;
+    if (/^\d{6}$|^\d{8}$/.test(t)) t = `${t.slice(0, 2)}/${t.slice(2, 4)}/${t.slice(4)}`; // pasted 27112026
+    else if (adding && /^(\d{2}|\d{1,2}\/\d{2})$/.test(t)) t += '/';
+    setText(t);
+    /* save while typing only once the year has all 4 digits; a short year (26) is read on leaving the field */
+    if (/\/\d{4}$/.test(t)) commit(parseThDate(t));
+    if (t.trim() === '' && value) onChange('');
+  };
+  const blur = () => {
+    if (bad) return;
+    commit(parsed);
+    setText(show(parsed || value));
+  };
+  const openPicker = () => {
+    const el = pickerRef.current;
+    if (!el) return;
+    try { el.showPicker(); } catch { el.focus(); el.click(); }
+  };
+
+  return (
+    <span className="date-input">
+      <input
+        {...rest}
+        type="text"
+        inputMode="numeric"
+        placeholder="วว/ดด/ปปปป"
+        className={className}
+        value={text}
+        onChange={(e) => type(e.target.value)}
+        onBlur={blur}
+        aria-invalid={rest['aria-invalid'] || bad || undefined}
+      />
+      <button type="button" className="date-btn" onClick={openPicker} aria-label="เลือกจากปฏิทิน" tabIndex={-1}>
+        <CalendarDays size={16} aria-hidden />
+      </button>
+      <input
+        ref={pickerRef}
+        type="date"
+        className="date-native"
+        tabIndex={-1}
+        aria-hidden
+        value={value && value !== '-' ? value : ''}
+        min={min}
+        max={max}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </span>
   );
 }

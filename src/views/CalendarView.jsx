@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Phone, FlaskConical, Check } from 'lucide-react';
 import { PhoneLink, Empty } from '../components/ui.jsx';
-import { organizer, categoryOf, toIso, todayIso, thLong, MONTHS_TH, DAYS_TH_SHORT, thShort } from '../lib/data.js';
+import { organizer, adrShort, categoryOf, toIso, todayIso, thLong, MONTHS_TH, DAYS_TH_SHORT, thShort } from '../lib/data.js';
 
 const firstName = (full = '') => {
   const cleaned = full.trim().replace(/^(นาย|นางสาว|นาง|ด\.ช\.|ด\.ญ\.|คุณ)\s*/, '');
@@ -21,7 +21,7 @@ export default function CalendarView({ patients, onPick }) {
     patients.forEach((p) => {
       if (categoryOf(p) === 'started') {
         organizer(p, today).forEach((c) => {
-          if (c.date && !['skip', 'hold'].includes(c.state)) at(c.date).calls.push({ p, c });
+          if (c.date && !['skip', 'hold', 'lost'].includes(c.state)) at(c.date).calls.push({ p, c });
         });
       }
     });
@@ -47,7 +47,7 @@ export default function CalendarView({ patients, onPick }) {
     <>
       <header className="page-head">
         <div>
-          <h1>ปฏิทินโทรติดตาม</h1>
+          <h2>ปฏิทินโทรติดตาม</h2>
           <p>คำนวณวันโทรอัตโนมัติ · Negative: Day 7, 14, 28 · Unknown/Positive: Day 7, 14, 21, 28, 63</p>
         </div>
       </header>
@@ -56,7 +56,7 @@ export default function CalendarView({ patients, onPick }) {
         <section className="panel">
           <div className="panel-head">
             <div className="cal-head">
-              <h2>{MONTHS_TH[ym.m]} {ym.y + 543}</h2>
+              <h2>{MONTHS_TH[ym.m]} {ym.y}</h2>
               <button className="icon-btn" onClick={() => move(-1)} aria-label="เดือนก่อน"><ChevronLeft size={16} /></button>
               <button className="icon-btn" onClick={() => move(1)} aria-label="เดือนถัดไป"><ChevronRight size={16} /></button>
               <button className="btn btn-secondary btn-sm" onClick={goToday}>วันนี้</button>
@@ -110,7 +110,7 @@ export default function CalendarView({ patients, onPick }) {
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className="t">{p.name} <span className="muted" style={{ fontWeight: 500 }}>· {c.label}</span></div>
                       <PhoneLink phone={p.phone} />
-                      <div className="small muted">{p.drug} · {p.pgxResult}{c.state === 'done' ? ` · ${c.data.adr}` : ''}</div>
+                      <div className="small muted">{p.drug} · {p.pgxResult}{c.state === 'done' ? ` · ${adrShort(c.data.adr)}` : ''}</div>
                     </div>
                     <button className={`btn btn-sm ${c.state === 'done' ? 'btn-quiet' : 'btn-primary'}`} onClick={() => onPick(p, c.id)}>
                       {c.state === 'done' ? 'ดู/แก้' : 'บันทึก'}

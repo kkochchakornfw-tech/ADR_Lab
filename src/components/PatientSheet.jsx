@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Dna, User, ClipboardCheck, IdCard, CalendarClock, FileWarning, History } from 'lucide-react';
-import { useDialog, Field, PhoneLink } from './ui.jsx';
-import { WeekCard, CallHistory } from './WeekForm.jsx';
+import { X, Dna, User, ClipboardCheck, IdCard, CalendarClock, FileWarning } from 'lucide-react';
+import { useDialog, Field, PhoneLink, DateInput } from './ui.jsx';
+import { WeekCard } from './WeekForm.jsx';
 import {
   blankPatient, emptyWeek, categoryOf, scheduledWeeks, WEEKS, DRUGS, ADR_OUTCOMES, STATUSES, statusLabel,
   todayIso, worstAdr, isRecorded, organizer, thDate,
+  summaryTemplate, isSummaryTemplate, summaryTextOf,
 } from '../lib/data.js';
 
 const val = (v) => (v === '-' || v === 'N/A' ? '' : v || '');
@@ -13,6 +14,7 @@ function toDraft(p) {
   const d = { ...blankPatient(), ...p };
   d.patientCategory = categoryOf(p);
   ['startDate', 'labResultDate', 'notifyDate', 'notifyPharm', 'orderDate', 'dob'].forEach((k) => { d[k] = val(d[k]); });
+  d.adrSummaryText = summaryTextOf(d);
   if (d.regimen === 'N/A' || (d.regimen || '').startsWith('N/A')) d.regimen = '';
   if (!d.notifyStatus || d.notifyStatus === 'N/A') d.notifyStatus = 'ยังไม่ได้แจ้ง';
   if (!d.refusalType || d.refusalType === 'N/A') d.refusalType = 'PhysicianRefusal';
@@ -51,10 +53,11 @@ function fromDraft(d) {
     allergyCardAt: pgx === 'Positive' && d.allergyCardIssued ? d.allergyCardAt || '' : '',
     labName: started ? d.labName || '' : d.labName,
     expectedResultDate: pgx === 'Waiting' || !started ? d.expectedResultDate || '' : '',
-    labResultDate: started ? '-' : d.labResultDate,
-    notifyStatus: started ? 'N/A' : d.notifyStatus,
-    notifyPharm: started ? 'N/A' : d.notifyPharm,
-    notifyDate: started ? '-' : d.notifyDate,
+    /* a case that came from the Trigger tool keeps its gene-test dates for the Action positive gene counts */
+    labResultDate: started && !d.fromTrigger ? '-' : d.labResultDate,
+    notifyStatus: started && !d.fromTrigger ? 'N/A' : d.notifyStatus,
+    notifyPharm: started && !d.fromTrigger ? 'N/A' : d.notifyPharm,
+    notifyDate: started && !d.fromTrigger ? '-' : d.notifyDate,
     refusalType: ref,
     docReason: ref === 'PhysicianRefusal' ? d.docReason : '',
     keyOccurrence: ref === 'PhysicianRefusal' ? d.keyOccurrence : 'N/A',
@@ -82,6 +85,19 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
   const followRef = useRef(null);
 
   const set = (k, v) => setD((s) => ({ ...s, [k]: v }));
+  /* marking a week "ติดตามไม่ได้" closes the case; undoing it reopens a case closed that way */
+  const setWeek = (id, v) => setD((s) => {
+    const was = !!s[`${id}Data`]?.lost;
+    const status = v.lost && !was ? 'ปิดเคส ติดตามไม่ได้'
+      : !v.lost && was && s.status === 'ปิดเคส ติดตามไม่ได้' ? 'กำลังติดตาม' : s.status;
+    return { ...s, [`${id}Data`]: v, status };
+  });
+  /* changing the overall result swaps the summary sentence, unless the pharmacist has written their own */
+  const setSummary = (adr) => setD((s) => ({
+    ...s,
+    adrSummary: adr,
+    adrSummaryText: !s.adrSummaryText || isSummaryTemplate(s.adrSummaryText) ? summaryTemplate(adr) : s.adrSummaryText,
+  }));
   const started = d.patientCategory === 'started';
   const gene = DRUGS[d.drug]?.gene;
   const sched = scheduledWeeks(d.pgxResult);
@@ -119,7 +135,7 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
   const stampOf = (k, by, at, isOn = Boolean) => (patient && isOn(patient[k]) && val(patient[by])
     ? { [by]: patient[by], [at]: val(patient[at]) || todayIso() }
     : { [by]: user?.name || '', [at]: todayIso() });
-  const posActs = started ? [d.posImedRecorded, d.allergyCardIssued] : [d.posImedRecorded, d.notifyStatus === 'โทรแจ้งผลแล้ว', d.allergyCardIssued];
+  const posActs = [d.posImedRecorded, d.allergyCardIssued];
   const posDone = posActs.filter(Boolean).length;
   const worst = worstAdr(d);
 
@@ -153,7 +169,7 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
                 <input className="input" value={d.name} onChange={(e) => set('name', e.target.value)} aria-invalid={!!err('name')} />
               </Field>
               <Field label="วันเดือนปีเกิด">
-                <input type="date" className="input" value={d.dob} onChange={(e) => set('dob', e.target.value)} />
+                <DateInput className="input" value={d.dob} onChange={(v) => set('dob', v)} />
               </Field>
               <Field label="เบอร์โทรศัพท์" required error={err('phone')}>
                 <input className="input tabular" inputMode="tel" value={d.phone} onChange={(e) => set('phone', e.target.value)} placeholder="08x-xxx-xxxx" aria-invalid={!!err('phone')} />
@@ -165,7 +181,7 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
               </Field>
               {started ? (
                 <Field label="วันที่เริ่มทานยา" required error={err('startDate')}>
-                  <input type="date" className="input" value={d.startDate} onChange={(e) => set('startDate', e.target.value)} aria-invalid={!!err('startDate')} />
+                  <DateInput className="input" value={d.startDate} onChange={(v) => set('startDate', v)} aria-invalid={!!err('startDate')} />
                 </Field>
               ) : (
                 <Field label="วันที่เริ่มทานยา">
@@ -187,7 +203,7 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
                 <input className="input" value={d.orderingDoctor === 'ไม่ระบุแพทย์' ? '' : d.orderingDoctor} onChange={(e) => set('orderingDoctor', e.target.value)} placeholder="เช่น นพ.สมชาย รักดี" />
               </Field>
               <Field label={started ? 'วันที่แพทย์สั่งยา' : 'วันที่ส่งตรวจ'}>
-                <input type="date" className="input" value={d.orderDate} onChange={(e) => set('orderDate', e.target.value)} />
+                <DateInput className="input" value={d.orderDate} onChange={(v) => set('orderDate', v)} />
               </Field>
               <Field label="ผลตรวจยีน" required>
                 <select className="select" value={d.pgxResult} onChange={(e) => set('pgxResult', e.target.value)}>
@@ -210,26 +226,16 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
             {!started && (
               <div className="grid-4" style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
                 <Field label="วันที่ผลตรวจออก">
-                  <input type="date" className="input" value={d.labResultDate} onChange={(e) => set('labResultDate', e.target.value)} />
-                </Field>
-                <Field label="สถานะโทรแจ้งผล">
-                  <select className="select" value={d.notifyStatus} onChange={(e) => {
-                    const v = e.target.value;
-                    setD((s) => ({
-                      ...s,
-                      notifyStatus: v,
-                      ...(v === 'โทรแจ้งผลแล้ว' ? stampOf('notifyStatus', 'notifyPharm', 'notifyDate', (x) => x === 'โทรแจ้งผลแล้ว') : { notifyPharm: '', notifyDate: '' }),
-                    }));
-                  }}>
-                    <option value="ยังไม่ได้แจ้ง">ยังไม่ได้แจ้ง</option>
-                    <option value="โทรแจ้งผลแล้ว">โทรแจ้งผลแล้ว</option>
-                  </select>
-                </Field>
-                <Field label="เภสัชกรผู้แจ้งผล">
-                  <input className="input" readOnly value={d.notifyPharm} placeholder="ใส่ชื่ออัตโนมัติเมื่อเลือก “โทรแจ้งผลแล้ว”" title="บันทึกตามบัญชีที่ล็อกอิน แก้ไขไม่ได้" />
+                  <DateInput className="input" value={d.labResultDate} onChange={(v) => set('labResultDate', v)} />
                 </Field>
                 <Field label="วันที่แจ้งผล">
-                  <input type="date" className="input" value={d.notifyDate} onChange={(e) => set('notifyDate', e.target.value)} />
+                  {/* a notify date means the patient has been told; the signed-in pharmacist is recorded behind the scenes */}
+                  <DateInput className="input" value={d.notifyDate} onChange={(v) => setD((s) => ({
+                    ...s,
+                    notifyDate: v,
+                    notifyStatus: v ? 'โทรแจ้งผลแล้ว' : 'ยังไม่ได้แจ้ง',
+                    notifyPharm: v ? (s.notifyStatus === 'โทรแจ้งผลแล้ว' && s.notifyPharm) || user?.name || '' : '',
+                  }))} />
                 </Field>
               </div>
             )}
@@ -243,7 +249,7 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
               </h3>
               <div className="pos-acts">
                 {[
-                  { k: 'posImedRecorded', by: 'posImedBy', at: 'posImedAt', note: 'posImedNote', icon: ClipboardCheck, label: 'ลงบันทึกใน IMED', ph: 'เช่น บันทึก HLA-B positive ในประวัติแพ้ยา' },
+                  { k: 'posImedRecorded', by: 'posImedBy', at: 'posImedAt', note: 'posImedNote', icon: ClipboardCheck, label: 'ลงบันทึกใน IMED + ออกบัตรแพ้ยา', ph: 'เช่น บันทึก HLA-B positive ในประวัติแพ้ยา' },
                   { k: 'allergyCardIssued', by: 'allergyCardBy', at: 'allergyCardAt', note: 'allergyCardNote', icon: IdCard, label: 'ให้บัตรแพ้ยา', ph: 'เช่น ให้บัตรที่ห้องยา OPD' },
                 ].map(({ k, by, at, note, icon: Icon, label, ph }) => (
                   <div key={k} className={`pos-act${d[k] ? ' on' : ''}`}>
@@ -273,8 +279,7 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
               </div>
               {!started && (
                 <p className="note-line" style={{ marginTop: 8 }}>
-                  {d.notifyStatus === 'โทรแจ้งผลแล้ว' ? 'โทรแจ้งผลผู้ป่วยแล้ว' : 'ยังไม่ได้โทรแจ้งผลผู้ป่วย (ตั้งค่าที่ “สถานะโทรแจ้งผล” ด้านบน)'}
-                  {' · '}KPI นับเมื่อโทรแจ้งผลและบันทึก IMED ครบทั้ง 2 อย่าง
+                  KPI นับเมื่อบันทึก IMED แล้ว
                 </p>
               )}
             </section>
@@ -322,13 +327,6 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
           )}
 
           {showFollow && (
-            <section className="fs">
-              <h3><History size={16} aria-hidden /> ประวัติการโทรติดตาม</h3>
-              <CallHistory patient={d} cells={d.startDate ? organizer(d).filter((c) => c.state !== 'skip') : []} />
-            </section>
-          )}
-
-          {showFollow && (
             <section className="fs" ref={followRef} style={{ scrollMarginTop: 8 }}>
               <div className="wk-section-head">
                 <h3><CalendarClock size={16} aria-hidden /> บันทึกผลการติดตามรายสัปดาห์</h3>
@@ -339,14 +337,15 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
                 <div className="callout plain">เลือกวันที่เริ่มทานยาก่อน ระบบจะคำนวณวันโทรติดตามให้</div>
               ) : (
                 <div className="wk-list">
-                  {organizer(d).filter((c) => c.state !== 'skip').map((c) => (
+                  {organizer(d).filter((c) => c.state !== 'skip').map((c, i, all) => (
                     <WeekCard
+                      canLose={!all.slice(i + 1).some((n) => n.state === 'done')}
                       key={c.id}
                       wk={c}
                       cell={c}
                       idPrefix={`form-${c.id}`}
                       value={d[`${c.id}Data`]}
-                      onChange={(v) => set(`${c.id}Data`, v)}
+                      onChange={(v) => setWeek(c.id, v)}
                     />
                   ))}
                 </div>
@@ -359,8 +358,8 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
               <h3><ClipboardCheck size={16} aria-hidden /> สรุปผลและสถานะเคส</h3>
               <div className="grid-2">
                 <Field label="สรุปผลภาพรวม">
-                  <select className="select" value={d.adrSummary} onChange={(e) => set('adrSummary', e.target.value)}>
-                    {ADR_OUTCOMES.map((o) => <option key={o.value} value={o.value}>{o.value} — {o.th}</option>)}
+                  <select className="select" value={d.adrSummary} onChange={(e) => setSummary(e.target.value)}>
+                    {ADR_OUTCOMES.map((o) => <option key={o.value} value={o.value}>{o.label || o.value} — {o.th}</option>)}
                   </select>
                 </Field>
                 <Field label="สถานะเคส">
@@ -372,9 +371,12 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
               {worst !== d.adrSummary && worst !== 'No ADR' && (
                 <p className="note-line" style={{ marginTop: 8 }}>
                   ผลติดตามรายสัปดาห์พบ {worst}{' '}
-                  <button type="button" className="btn btn-quiet btn-sm" onClick={() => set('adrSummary', worst)}>ใช้เป็นสรุปผล</button>
+                  <button type="button" className="btn btn-quiet btn-sm" onClick={() => setSummary(worst)}>ใช้เป็นสรุปผล</button>
                 </p>
               )}
+              <Field label="สรุปผลภาพรวม/สถานะจากการติดตามผู้ป่วย (ข้อความในรายงาน)">
+                <textarea className="textarea" rows={2} value={d.adrSummaryText} onChange={(e) => set('adrSummaryText', e.target.value)} placeholder="เว้นว่างไว้เพื่อเขียนด้วยมือในรายงาน" />
+              </Field>
               <Field label="บันทึกสรุปภาพรวม" className="" >
                 <textarea className="textarea" rows={2} value={d.adrSummaryNote} onChange={(e) => set('adrSummaryNote', e.target.value)} placeholder="รายละเอียดเพิ่มเติมสำหรับสรุปผลภาพรวม" />
               </Field>

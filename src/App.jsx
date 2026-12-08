@@ -1,37 +1,41 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarCheck, ClipboardList, FlaskConical, CalendarDays, BarChart3, UserPlus, Database, LogOut } from 'lucide-react';
+import { ClipboardList, FlaskConical, CalendarDays, BarChart3, UserPlus, Database, LogOut } from 'lucide-react';
 import LabDashboard from './views/LabDashboard.jsx';
 import { ToastProvider, useToast, ConfirmDialog } from './components/ui.jsx';
 import PatientSheet from './components/PatientSheet.jsx';
 import ReportDialog from './components/ReportDialog.jsx';
-import Today, { todayQueues } from './views/Today.jsx';
+import TodayHead, { todayQueues } from './views/Today.jsx';
 import AdrLog from './views/AdrLog.jsx';
 import LabLog from './views/LabLog.jsx';
 import CalendarView from './views/CalendarView.jsx';
 import Dashboard from './views/Dashboard.jsx';
+import FollowDashboard from './views/FollowDashboard.jsx';
 import Login from './views/Login.jsx';
 import { loadSession, saveSession } from './lib/auth.js';
 import { loadPatients, savePatients, samplePatients, todayIso, rememberPharmacist } from './lib/data.js';
 
 const VIEWS = [
-  { id: 'today', label: 'วันนี้', icon: CalendarCheck },
+  { id: 'calendar', label: 'ปฏิทินโทร', icon: CalendarDays },
   { id: 'adr', label: 'ติดตาม ADR', icon: ClipboardList },
   { id: 'lab', label: 'Trigger tool', icon: FlaskConical },
-  { id: 'calendar', label: 'ปฏิทินโทร', icon: CalendarDays },
+  { id: 'followdash', label: 'KPI การโทรติดตาม', icon: BarChart3 },
   { id: 'dashboard', label: 'การสั่งตรวจยีนส์ของแพทย์', icon: BarChart3 },
   { id: 'labdash', label: 'Action positive gene', icon: BarChart3 },
 ];
 
+const val = (v) => (v && v !== '-' ? v : '');
+
 const initialView = () => {
   const h = location.hash.slice(1);
-  return VIEWS.some((v) => v.id === h) ? h : 'today';
+  return VIEWS.some((v) => v.id === h) ? h : 'calendar';
 };
 
 function Shell({ user, onLogout }) {
   const toast = useToast();
   const [patients, setPatients] = useState(() => {
+    /* sample data only on the very first run; an emptied list stays empty */
     const stored = loadPatients();
-    if (stored && stored.length) return stored;
+    if (stored) return stored;
     const s = samplePatients();
     savePatients(s);
     return s;
@@ -78,6 +82,14 @@ function Shell({ user, onLogout }) {
     });
   };
 
+  /* Trigger tool: a case stays on the list until someone closes it */
+  const setCaseClosed = (p, closed) => {
+    const prev = { status: p.status, closedAt: p.closedAt };
+    const apply = (patch) => setPatients((list) => list.map((x) => (x.id === p.id ? { ...x, ...patch } : x)));
+    apply(closed ? { status: 'ปิดเคส', closedAt: todayIso() } : { status: 'กำลังติดตาม', closedAt: '' });
+    toast(closed ? `ปิดเคส ${p.name} แล้ว` : `เปิดเคส ${p.name} อีกครั้ง`, { label: 'เลิกทำ', run: () => apply(prev) });
+  };
+
   const loadSamples = () => {
     const s = samplePatients();
     const have = new Set(patients.map((p) => p.hn));
@@ -87,9 +99,9 @@ function Shell({ user, onLogout }) {
   };
 
   const badge = (id) => {
-    if (id === 'today') {
-      if (q.over.length) return <span className="count over" aria-label={`เกินกำหนด ${q.over.length}`}>{q.over.length + q.due.length}</span>;
-      if (q.due.length) return <span className="count due" aria-label={`ถึงกำหนด ${q.due.length}`}>{q.due.length}</span>;
+    if (id === 'calendar') {
+      if (q.overN) return <span className="count over" aria-label={`ต้องโทรวันนี้ ${q.callToday} คน`}>{q.callToday}</span>;
+      if (q.dueN) return <span className="count due" aria-label={`ต้องโทรวันนี้ ${q.dueN} คน`}>{q.dueN}</span>;
     }
     if (id === 'lab' && q.lab.length) return <span className="count">{q.lab.length}</span>;
     return null;
@@ -128,10 +140,10 @@ function Shell({ user, onLogout }) {
         </header>
 
         <main className="main" id="main" tabIndex={-1} style={{ outline: 'none' }}>
-          {view === 'today' && <Today patients={patients} onPick={pick} onEdit={edit} onGo={go} />}
           {view === 'adr' && <AdrLog patients={patients} onPick={pick} onEdit={edit} onPrint={setReport} onDelete={setDel} />}
-          {view === 'lab' && <LabLog patients={patients} onEdit={edit} onDelete={setDel} onStart={(p) => edit(p, { patientCategory: 'started' })} />}
-          {view === 'calendar' && <CalendarView patients={patients} onPick={pick} />}
+          {view === 'lab' && <LabLog patients={patients} onEdit={edit} onDelete={setDel} onStart={(p) => edit(p, { patientCategory: 'started', status: 'กำลังติดตาม', closedAt: '', fromTrigger: true, geneOrderDate: p.geneOrderDate || val(p.orderDate) })} onClose={(p) => setCaseClosed(p, true)} onReopen={(p) => setCaseClosed(p, false)} />}
+          {view === 'calendar' && <><TodayHead patients={patients} onGo={go} /><CalendarView patients={patients} onPick={pick} /></>}
+          {view === 'followdash' && <FollowDashboard patients={patients} />}
           {view === 'dashboard' && <Dashboard patients={patients} />}
           {view === 'labdash' && <LabDashboard patients={patients} onEdit={edit} />}
         </main>
@@ -153,7 +165,7 @@ function Shell({ user, onLogout }) {
 
 export default function App() {
   const [user, setUser] = useState(loadSession);
-  const login = (u) => { saveSession(u); rememberPharmacist(u.name); setUser(u); };
+  const login = (u) => { history.replaceState(null, '', '#calendar'); saveSession(u); rememberPharmacist(u.name); setUser(u); };
   const logout = () => { saveSession(null); setUser(null); };
   if (!user) return <Login onLogin={login} />;
   return <ToastProvider><Shell user={user} onLogout={logout} /></ToastProvider>;

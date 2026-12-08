@@ -17,13 +17,27 @@ export const WEEKS = [
   { id: 'w9', label: 'W9', day: 63 },
 ];
 
+/* `value` is what gets stored and must not change; `label` is shown in forms, `short` in tight table cells */
 export const ADR_OUTCOMES = [
   { value: 'No ADR', th: 'ไม่พบอาการ', report: 'ผู้ป่วยปฏิเสธมีอาการไม่พึงประสงค์จากยา', tone: 'ok' },
   { value: 'Side effects', th: 'อาการข้างเคียง', report: 'เกิดอาการข้างเคียงจากยา', tone: 'side' },
   { value: 'Allergy (minor)', th: 'แพ้ยาไม่รุนแรง', report: 'สงสัยแพ้ยาชนิดไม่รุนแรง', tone: 'minor' },
-  { value: 'Allergy (major)', th: 'แพ้ยารุนแรง', report: 'สงสัยแพ้ยาชนิดรุนแรง', tone: 'major' },
+  { value: 'Allergy (major)', label: 'Allergy (Seriously:Anaphylaxis, SJS, TEN, DRESS)', short: 'Allergy (Seriously)', th: 'แพ้ยารุนแรง', report: 'สงสัยแพ้ยาชนิดรุนแรง', tone: 'major' },
 ];
 export const adrMeta = (v) => ADR_OUTCOMES.find((o) => o.value === v) || ADR_OUTCOMES[0];
+/** Starting text for the overall summary; "…" is the part the pharmacist fills in. */
+const SUMMARY_TEMPLATE = {
+  'No ADR': 'จากการติดตามผู้ป่วย…ไม่เกิดอาการไม่พึงประสงค์',
+  'Side effects': 'จากการติดตามผู้ป่วย…เกิดอาการข้างเคียงจากยา',
+  'Allergy (minor)': 'จากการติดตามผู้ป่วย…สงสัยแพ้ยาชนิดไม่รุนแรง',
+  'Allergy (major)': 'จากการติดตามผู้ป่วย…สงสัยแพ้ยาชนิดรุนแรง',
+};
+export const summaryTemplate = (adr) => SUMMARY_TEMPLATE[adr] || SUMMARY_TEMPLATE['No ADR'];
+export const isSummaryTemplate = (text) => Object.values(SUMMARY_TEMPLATE).includes(text);
+/** The summary sentence for a patient: what was typed, or the template if the field was never filled. */
+export const summaryTextOf = (p) => (p.adrSummaryText == null ? summaryTemplate(p.adrSummary) : p.adrSummaryText);
+export const adrLabel = (v) => adrMeta(v).label || adrMeta(v).value;
+export const adrShort = (v) => adrMeta(v).short || adrMeta(v).value;
 
 /**
  * Quick-pick chips asked on every follow-up call (same as the original form).
@@ -111,22 +125,32 @@ export const MONTHS_TH_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.�
 export const DAYS_TH = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
 export const DAYS_TH_SHORT = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
 
-/** dd/mm/BBBB (Buddhist era) */
+/** dd/mm/yyyy, Christian-era year (27/11/2026) — the one date format used across the app */
 export const thDate = (iso) => {
   const d = parseIso(iso);
   if (!d) return '-';
-  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear() + 543}`;
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 };
-/** 5 ธ.ค. 69 */
-export const thShort = (iso) => {
-  const d = parseIso(iso);
-  if (!d) return '-';
-  return `${d.getDate()} ${MONTHS_TH_SHORT[d.getMonth()]} ${String(d.getFullYear() + 543).slice(2)}`;
+export const thShort = thDate;
+/** Read what a person typed as dd/mm/yyyy back into an ISO date (also takes yy, or a BE year like 2569). */
+export const parseThDate = (text) => {
+  const m = String(text || '').trim().match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})$/);
+  if (!m) return null;
+  const day = +m[1], month = +m[2];
+  let year = +m[3];
+  if (m[3].length === 2) {
+    /* yy is CE: 26 → 2026; one that would land far in the future is last century (55 → 1955) */
+    year += year + 2000 > new Date().getFullYear() + 20 ? 1900 : 2000;
+  }
+  if (year > 2400) year -= 543;
+  const d = new Date(year, month - 1, day);
+  if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return null;
+  return toIso(d);
 };
 export const thLong = (iso) => {
   const d = parseIso(iso);
   if (!d) return '-';
-  return `วัน${DAYS_TH[d.getDay()]}ที่ ${d.getDate()} ${MONTHS_TH[d.getMonth()]} ${d.getFullYear() + 543}`;
+  return `วัน${DAYS_TH[d.getDay()]}ที่ ${d.getDate()} ${MONTHS_TH[d.getMonth()]} ${d.getFullYear()}`;
 };
 
 // ---------- patient helpers ----------
@@ -148,6 +172,7 @@ export const isRecorded = (w) => !!(w && (w.done || (w.pharm && w.pharm.trim()) 
  * due    – due today
  * over   – past due, not recorded, case still active
  * missed – past due, not recorded, case closed
+ * lost   – pharmacist marked this week "ติดตามไม่ได้"; every week after it becomes skip (afterLost)
  * later  – not due yet
  */
 /**
@@ -163,13 +188,16 @@ export const weekDate = (p, wk) => {
 
 export function organizer(p, today = todayIso()) {
   const sched = scheduledWeeks(p.pgxResult);
+  let cut = false; // a scheduled week was marked lost: the follow-up stops there
   return WEEKS.map((wk) => {
     const data = p[`${wk.id}Data`] || null;
     const planned = plannedDate(p, wk);
     const date = weekDate(p, wk);
     const moved = !!(data && data.due && data.due !== planned);
     let state;
+    if (cut) return { ...wk, date, planned, moved, data, state: 'skip', afterLost: true };
     if (!sched.includes(wk.id)) state = 'skip';
+    else if (data && data.lost) { state = 'lost'; cut = true; }
     else if (isRecorded(data)) state = 'done';
     else if (p.pgxResult === 'Waiting') state = 'hold';
     else if (!date) state = 'later';
@@ -180,7 +208,7 @@ export function organizer(p, today = todayIso()) {
   });
 }
 
-export const emptyWeek = () => ({ channel: 'Telephone', channelOther: '', resp: 'patient', rel: '', adr: 'No ADR', pharm: '', note: '', callDate: '', done: false });
+export const emptyWeek = () => ({ channel: 'Telephone', channelOther: '', resp: 'patient', rel: '', adr: 'No ADR', pharm: '', note: '', callDate: '', done: false, lost: false, lostNote: '' });
 
 /** Date the call actually happened; older records without one fall back to the scheduled date. */
 export const callDateOf = (p, wk) => {
@@ -276,6 +304,20 @@ export function samplePatients() {
       w3Data: wk({ channel: 'OPD', pharm: 'ภญ.สายธาร รักษ์ยา', note: 'ผื่นยุบลงหลังได้ยาแก้แพ้', done: true }),
       w4Data: wk({ pharm: 'ภก.ธีรวัฒน์ ใจงาม', note: 'กินยาสม่ำเสมอ, ปกติ, ไม่มีอาการผิดปกติ', done: true }),
       adrSummary: 'Allergy (minor)', adrSummaryNote: 'ผื่นแพ้ยาไม่รุนแรงในสัปดาห์ที่ 2 หายดี',
+    },
+    {
+      /* followed every week (W1–W4, W9) with nothing abnormal: a closed, clean case */
+      ...base(), hn: '69-09-002266', name: 'นางสุนีย์ แก้วประเสริฐ', dob: '1962-07-19', phone: '081-902-3345',
+      drug: 'Allopurinol', regimen: '100 mg รับประทานครั้งละ 1 เม็ด วันละ 1 ครั้ง หลังอาหารเช้า',
+      startDate: d(-65), orderingDoctor: 'นพ.ประเสริฐ ศรีวิไล', orderDate: d(-66), pgxResult: 'Unknown',
+      refusalType: 'PatientRefusal', patReason: 'ไม่สมัครใจตรวจ', imedRecorded: 'บันทึกแล้ว', signedForm: 'เซ็นเรียบร้อย',
+      notifyStatus: 'N/A', notifyPharm: 'N/A', notifyDate: '-', labResultDate: '-',
+      w1Data: wk({ pharm: 'ภญ.สายธาร รักษ์ยา', callDate: d(-58), note: 'กินยาสม่ำเสมอ, ปกติ, ไม่มีผื่น ไม่มีไข้', done: true }),
+      w2Data: wk({ pharm: 'ภญ.สายธาร รักษ์ยา', callDate: d(-51), note: 'กินยาสม่ำเสมอ, ปกติ, ไม่มีอาการผิดปกติ', done: true }),
+      w3Data: wk({ pharm: 'ภก.ธีรวัฒน์ ใจงาม', callDate: d(-44), note: 'กินยาสม่ำเสมอ, ปกติ, ไม่มีอาการผิดปกติ', done: true }),
+      w4Data: wk({ resp: 'relative', rel: 'สามี', pharm: 'ภก.ธีรวัฒน์ ใจงาม', callDate: d(-37), note: 'กินยาสม่ำเสมอ, ปกติ, ไม่มีอาการผิดปกติ', done: true }),
+      w9Data: wk({ pharm: 'ภญ.สายธาร รักษ์ยา', callDate: d(-2), note: 'กินยาสม่ำเสมอ, ปกติ, ทานยาต่อเนื่องได้ ไม่มีอาการผิดปกติ', done: true }),
+      adrSummary: 'No ADR', status: 'ปิดเคส', adrSummaryNote: 'ติดตามครบ 5 ครั้ง ไม่พบอาการไม่พึงประสงค์จากยา',
     },
     {
       ...base(), patientCategory: 'pending', hn: '69-11-006305', name: 'นายวิชัย มั่นคง', dob: '1958-01-10', phone: '086-555-1234',
