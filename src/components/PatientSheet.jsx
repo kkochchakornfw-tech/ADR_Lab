@@ -165,6 +165,10 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
               <Field label="HN" required error={err('hn')}>
                 <input className="input tabular" value={d.hn} onChange={(e) => set('hn', e.target.value)} placeholder="67-13-027371" aria-invalid={!!err('hn')} />
               </Field>
+              <Field label="VN (visit ที่ส่งตรวจ lab)">
+                {/* HN is the person; VN pins the visit, so a gene test repeated another year is not mixed up */}
+                <input className="input tabular" value={d.vn || ''} onChange={(e) => set('vn', e.target.value)} placeholder="เลข visit ที่ส่งตรวจยีน" />
+              </Field>
               <Field label="ชื่อ-นามสกุล" required error={err('name')}>
                 <input className="input" value={d.name} onChange={(e) => set('name', e.target.value)} aria-invalid={!!err('name')} />
               </Field>

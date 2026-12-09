@@ -219,7 +219,7 @@ export const callDateOf = (p, wk) => {
 export const blankPatient = () => ({
   id: uid(),
   patientCategory: 'started',
-  hn: '', name: '', dob: '', phone: '',
+  hn: '', vn: '', name: '', dob: '', phone: '',
   drug: 'Allopurinol', regimen: '', startDate: '',
   orderingDoctor: '', orderDate: '',
   pgxResult: 'Negative', allergyCardIssued: false, posImedRecorded: false, labName: '', expectedResultDate: '',
@@ -320,22 +320,22 @@ export function samplePatients() {
       adrSummary: 'No ADR', status: 'ปิดเคส', adrSummaryNote: 'ติดตามครบ 5 ครั้ง ไม่พบอาการไม่พึงประสงค์จากยา',
     },
     {
-      ...base(), patientCategory: 'pending', hn: '69-11-006305', name: 'นายวิชัย มั่นคง', dob: '1958-01-10', phone: '086-555-1234',
+      ...base(), patientCategory: 'pending', hn: '69-11-006305', vn: '6912-0071', name: 'นายวิชัย มั่นคง', dob: '1958-01-10', phone: '086-555-1234',
       drug: 'Allopurinol', regimen: 'N/A', startDate: '-', orderingDoctor: 'นพ.ธนกร วงศ์สุวรรณ', orderDate: d(-2),
       pgxResult: 'Waiting', labResultDate: '', notifyStatus: 'ยังไม่ได้แจ้ง',
     },
     {
-      ...base(), patientCategory: 'pending', hn: '69-11-006011', name: 'นางสาวปิยะนุช แสงทอง', dob: '1991-06-30', phone: '087-220-4411',
+      ...base(), patientCategory: 'pending', hn: '69-11-006011', vn: '6911-1184', name: 'นางสาวปิยะนุช แสงทอง', dob: '1991-06-30', phone: '087-220-4411',
       drug: 'Carbamazepine', regimen: 'N/A', startDate: '-', orderingDoctor: 'นพ.ธนกร วงศ์สุวรรณ', orderDate: d(-9),
       pgxResult: 'Positive', labResultDate: d(-1), notifyStatus: 'ยังไม่ได้แจ้ง', allergyCardIssued: false,
     },
     {
-      ...base(), patientCategory: 'pending', hn: '69-10-005522', name: 'นายอนุชา พรหมมา', dob: '1975-09-09', phone: '085-998-1200',
+      ...base(), patientCategory: 'pending', hn: '69-10-005522', vn: '6911-0957', name: 'นายอนุชา พรหมมา', dob: '1975-09-09', phone: '085-998-1200',
       drug: 'Allopurinol', regimen: 'N/A', startDate: '-', orderingDoctor: 'พญ.ศิริพร เกษมสุข', orderDate: d(-12),
       pgxResult: 'Negative', labResultDate: d(-4), notifyStatus: 'โทรแจ้งผลแล้ว', notifyPharm: 'ภญ.สายธาร รักษ์ยา', notifyDate: d(-3),
     },
     {
-      ...base(), patientCategory: 'pending', hn: '69-11-006420', name: 'นายสุรชัย ศรีงาม', dob: '1969-03-21', phone: '084-771-2093',
+      ...base(), patientCategory: 'pending', hn: '69-11-006420', vn: '6912-0012', name: 'นายสุรชัย ศรีงาม', dob: '1969-03-21', phone: '084-771-2093',
       drug: 'Allopurinol', regimen: 'N/A', startDate: '-', orderingDoctor: 'พญ.ศิริพร เกษมสุข', orderDate: d(-8),
       pgxResult: 'Positive', labResultDate: d(-3), notifyStatus: 'โทรแจ้งผลแล้ว', notifyPharm: 'ภญ.สายธาร รักษ์ยา', notifyDate: d(-2),
       allergyCardIssued: true, posImedRecorded: true,

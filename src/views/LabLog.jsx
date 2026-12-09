@@ -148,7 +148,7 @@ export default function LabLog({ patients, onEdit, onDelete, onStart, onClose, o
                   <tr key={p.id}>
                     <td>
                       <div className="pt-name">{p.name}</div>
-                      <div className="pt-meta"><span>HN {p.hn}</span><span>{p.phone}</span></div>
+                      <div className="pt-meta"><span>HN {p.hn}</span>{p.vn && <span>VN {p.vn}</span>}<span>{p.phone}</span></div>
                     </td>
                     <td><div className="drug-name">{p.drug}</div><div className="drug-gene">{geneOf(p.drug)}</div></td>
                     <td className="small">{p.orderingDoctor || '-'}</td>

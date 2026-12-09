@@ -15,7 +15,7 @@ export default function AdrLog({ patients, onPick, onEdit, onPrint, onDelete }) 
     (drug === 'all' || p.drug === drug) &&
     (pgx === 'all' || p.pgxResult === pgx) &&
     (status === 'all' || (status === 'active' ? isActive(p) : !isActive(p))) &&
-    (!s || p.hn.toLowerCase().includes(s) || p.name.toLowerCase().includes(s) || (p.phone || '').includes(s)));
+    (!s || p.hn.toLowerCase().includes(s) || (p.vn || '').toLowerCase().includes(s) || p.name.toLowerCase().includes(s) || (p.phone || '').includes(s)));
 
   return (
     <>
@@ -53,7 +53,7 @@ export default function AdrLog({ patients, onPick, onEdit, onPrint, onDelete }) 
           </label>
           <div className="search">
             <Search size={16} aria-hidden />
-            <input className="input" type="search" placeholder="ค้นหา HN, ชื่อ, เบอร์โทร" aria-label="ค้นหาผู้ป่วย" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="input" type="search" placeholder="ค้นหา HN, VN, ชื่อ, เบอร์โทร" aria-label="ค้นหาผู้ป่วย" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </div>
 
@@ -89,7 +89,7 @@ export default function AdrLog({ patients, onPick, onEdit, onPrint, onDelete }) 
                   <tr key={p.id}>
                     <td>
                       <div className="pt-name">{p.name}</div>
-                      <div className="pt-meta"><span>HN {p.hn}</span><span>{p.phone}</span></div>
+                      <div className="pt-meta"><span>HN {p.hn}</span>{p.vn && <span>VN {p.vn}</span>}<span>{p.phone}</span></div>
                     </td>
                     <td style={{ maxWidth: 170 }}>
                       <div className="drug-name">{p.drug}</div>

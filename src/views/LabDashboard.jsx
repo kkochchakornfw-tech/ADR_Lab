@@ -115,7 +115,7 @@ export default function LabDashboard({ patients, onEdit }) {
                 <tbody>
                   {pos.map((p) => (
                     <tr key={p.id}>
-                      <td><div className="pt-name">{p.name}</div><div className="pt-meta"><span>HN {p.hn}</span><span>{p.orderingDoctor}</span></div></td>
+                      <td><div className="pt-name">{p.name}</div><div className="pt-meta"><span>HN {p.hn}</span>{p.vn && <span>VN {p.vn}</span>}<span>{p.orderingDoctor}</span></div></td>
                       <td className="tabular">{thDate(p.labResultDate)}</td>
                       <td><Done on={p.posImedRecorded} by={p.posImedBy} at={p.posImedAt} extra={p.posImedNote} text="บันทึก IMED " /></td>
                       <td><Done on={p.allergyCardIssued} by={p.allergyCardBy} at={p.allergyCardAt} extra={p.allergyCardNote} text="ให้บัตร" /></td>
