@@ -836,3 +836,6 @@ input.input[readonly] { background: var(--surface-2); color: var(--ink-2); curso
 .df-range label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .df-range .date-input { width: 100%; }
 .df-foot { display: flex; justify-content: flex-end; gap: 8px; }
+
+.link-btn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.link-btn:hover { color: var(--accent); }

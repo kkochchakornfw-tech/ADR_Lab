@@ -3,7 +3,23 @@ import { Pencil, Trash2, IdCard, Play, CheckCircle2, RotateCcw, CalendarDays, X 
 import { PgxBadge, Empty, DateInput } from '../components/ui.jsx';
 import { categoryOf, isActive, thDate, geneOf, daysBetween, todayIso } from '../lib/data.js';
 
+const hasDate = (v) => !!v && v !== '-';
+/**
+ * Work still to do on an open Trigger-tool case:
+ * waiting for the result, a Negative/Unknown result not yet told to the patient,
+ * or a Positive not yet recorded in IMED (Positive patients are not usually called).
+ */
+export function hasPendingWork(p) {
+  if (!isActive(p)) return false;
+  if (p.pgxResult === 'Waiting') return true;
+  if (p.pgxResult === 'Positive') return !p.posImedRecorded;
+  return !hasDate(p.notifyDate);
+}
+
 function NotifyState({ p }) {
+  if (p.pgxResult !== 'Waiting' && p.pgxResult !== 'Positive' && isActive(p) && !hasDate(p.notifyDate)) {
+    return <span className="badge over">ผลออกแล้ว ยังไม่แจ้งผล</span>;
+  }
   if (p.pgxResult === 'Waiting') {
     const n = daysBetween(p.orderDate, todayIso());
     const late = p.expectedResultDate && p.expectedResultDate < todayIso() ? daysBetween(p.expectedResultDate, todayIso()) : 0;
@@ -85,9 +101,10 @@ function DateFilter({ value, onChange }) {
 }
 
 export default function LabLog({ patients, onEdit, onDelete, onStart, onClose, onReopen }) {
-  const [view, setView] = useState('open');
+  const [view, setView] = useState('todo');
   const [drug, setDrug] = useState('all');
-  const [range, setRange] = useState({ field: 'orderDate', from: '', to: '' });
+  /* opens on yesterday's gene tests; ✕ or “ล้าง” goes back to every date */
+  const [range, setRange] = useState(() => { const y = shift(todayIso(), -1); return { field: 'orderDate', from: y, to: y }; });
   const pending = patients.filter((p) => categoryOf(p) === 'pending');
   /* a case stays open until someone presses "ปิดเคส" */
   const isOpen = isActive;
@@ -97,14 +114,16 @@ export default function LabLog({ patients, onEdit, onDelete, onStart, onClose, o
     if (!d || d === '-') return false;
     return (!range.from || d >= range.from) && (!range.to || d <= range.to);
   };
-  const rows = pending.filter((p) => (drug === 'all' || p.drug === drug) && (view === 'all' ? true : view === 'open' ? isOpen(p) : !isOpen(p)) && inRange(p));
+  const inView = pending.filter((p) => (drug === 'all' || p.drug === drug) && (view === 'all' ? true : view === 'todo' ? hasPendingWork(p) : view === 'open' ? isOpen(p) : !isOpen(p)));
+  const rows = inView.filter(inRange);
+  const hidden = inView.length - rows.length;
 
   return (
     <>
       <header className="page-head">
         <div>
           <h1>Trigger tool</h1>
-          <p>ส่งตรวจยีนแล้ว แพทย์ยังไม่เริ่มยา · รายการค้างไว้จนกว่าจะกดปิดเคส</p>
+          <p>ส่งตรวจยีนแล้ว แพทย์ยังไม่เริ่มยา · รายการค้างไว้จนกว่าจะกดปิดเคส · “รอดำเนินการ” = รอผล, ผลออกแล้วยังไม่แจ้งผล หรือ Positive ยังไม่บันทึก IMED</p>
         </div>
       </header>
 
@@ -116,16 +135,23 @@ export default function LabLog({ patients, onEdit, onDelete, onStart, onClose, o
             ))}
           </div>
           <div className="segmented" role="group" aria-label="แสดงรายการ">
-            {[['open', 'ยังไม่ปิดเคส'], ['done', 'ปิดเคสแล้ว'], ['all', 'ทั้งหมด']].map(([v, l]) => (
+            {[['todo', 'รอดำเนินการ'], ['open', 'ยังไม่ปิดเคส'], ['done', 'ปิดเคสแล้ว'], ['all', 'ทั้งหมด']].map(([v, l]) => (
               <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{l}</button>
             ))}
           </div>
           <DateFilter value={range} onChange={setRange} />
-          <span className="small muted" style={{ marginLeft: 'auto' }}>{rows.length} รายการ</span>
+          <span className="small muted" style={{ marginLeft: 'auto' }}>
+            {rows.length} รายการ
+            {hidden > 0 && (
+              <> · <button type="button" className="link-btn" onClick={() => setRange((r) => ({ ...r, from: '', to: '' }))}>อีก {hidden} รายการอยู่นอกช่วงวันที่ · ดูทุกวันที่</button></>
+            )}
+          </span>
         </div>
         {rows.length === 0 ? (
-          <Empty title={pending.length ? 'ไม่มีรายการในมุมมองนี้' : 'ยังไม่มีรายการส่งตรวจยีน'}>
-            {pending.length ? 'เลือกมุมมองหรือช่วงวันที่อื่นด้านบน' : 'เพิ่มผู้ป่วยแล้วเลือก “ส่งตรวจยีนแล้ว ยังไม่เริ่มยา”'}
+          <Empty title={!pending.length ? 'ยังไม่มีรายการส่งตรวจยีน' : hidden > 0 ? 'ไม่มีรายการในวันที่เลือก' : view === 'todo' ? 'ไม่มีงานค้าง' : 'ไม่มีรายการในมุมมองนี้'}>
+            {!pending.length ? 'เพิ่มผู้ป่วยแล้วเลือก “ส่งตรวจยีนแล้ว ยังไม่เริ่มยา”'
+              : hidden > 0 ? <>มีอีก {hidden} รายการในวันอื่น · <button type="button" className="link-btn" onClick={() => setRange((r) => ({ ...r, from: '', to: '' }))}>ดูทุกวันที่</button></>
+              : 'เลือกมุมมองหรือช่วงวันที่อื่นด้านบน'}
           </Empty>
         ) : (
           <div className="table-wrap">
