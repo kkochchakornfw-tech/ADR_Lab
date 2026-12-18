@@ -3,7 +3,8 @@ import { Pill, Stethoscope, BarChart3 } from 'lucide-react';
 import { categoryOf, MONTHS_TH, todayIso, geneOf } from '../lib/data.js';
 import { MonthlyStack, PGX_COLORS } from '../components/charts.jsx';
 
-export const DRUG_LIST = ['Allopurinol', 'Carbamazepine'];
+export { DRUG_LIST } from '../lib/drugs.js';
+import { DRUG_LIST, drugShort } from '../lib/drugs.js';
 export const monthLabel = (v) => { const [y, m] = v.split('-'); return `${MONTHS_TH[+m - 1]} ${+y}`; };
 
 export function MonthPicker({ items, monthOf, value, onChange }) {
@@ -41,7 +42,7 @@ export function DoctorList({ title, list }) {
   const rows = Object.entries(map).sort((a, b) => b[1].length - a[1].length);
   const tags = (l) => {
     const t = {};
-    l.forEach((p) => { const k = `${p.drug === 'Allopurinol' ? 'Allo' : 'Carba'} · ${p.pgxResult}`; t[k] = (t[k] || 0) + 1; });
+    l.forEach((p) => { const k = `${drugShort(p.drug)} · ${p.pgxResult}`; t[k] = (t[k] || 0) + 1; });
     return Object.entries(t).map(([k, n]) => `${k} ${n}`).join(' · ');
   };
   return (
@@ -113,7 +114,7 @@ export default function Dashboard({ patients }) {
     <>
       <header className="page-head">
         <div>
-          <h1>การสั่งตรวจยีนส์ของแพทย์</h1>
+          <h1>แดชบอร์ดติดตามการใช้ยา</h1>
           <p>ผู้ป่วยที่เริ่มยาแล้ว · ตรวจยีนก่อนเริ่มยา (Negative) เทียบกับไม่ได้ตรวจ (Unknown) · นับตามวันที่เริ่มยา</p>
         </div>
         <MonthPicker items={started} monthOf={startMonth} value={ym} onChange={setYm} />

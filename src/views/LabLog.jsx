@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pencil, Trash2, IdCard, Play, CheckCircle2, RotateCcw, CalendarDays, X } from 'lucide-react';
 import { PgxBadge, Empty, DateInput } from '../components/ui.jsx';
 import { categoryOf, isActive, thDate, geneOf, daysBetween, todayIso } from '../lib/data.js';
+import { DRUG_LIST } from '../lib/drugs.js';
 
 const hasDate = (v) => !!v && v !== '-';
 /**
@@ -130,7 +131,7 @@ export default function LabLog({ patients, onEdit, onDelete, onStart, onClose, o
       <section className="panel">
         <div className="toolbar">
           <div className="segmented" role="group" aria-label="กรองตามตัวยา">
-            {[['all', 'ทุกยา'], ['Allopurinol', 'Allopurinol'], ['Carbamazepine', 'Carbamazepine']].map(([v, l]) => (
+            {[['all', 'ทุกยา'], ...DRUG_LIST.map((n) => [n, n])].map(([v, l]) => (
               <button key={v} aria-pressed={drug === v} onClick={() => setDrug(v)}>{l}</button>
             ))}
           </div>

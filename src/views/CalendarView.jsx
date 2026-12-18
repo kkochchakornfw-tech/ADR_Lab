@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Phone, FlaskConical, Check } from 'lucide-react';
 import { PhoneLink, Empty } from '../components/ui.jsx';
-import { organizer, adrShort, categoryOf, toIso, todayIso, thLong, MONTHS_TH, DAYS_TH_SHORT, thShort } from '../lib/data.js';
+import { organizer, weeksInUse, adrShort, categoryOf, toIso, todayIso, thLong, MONTHS_TH, DAYS_TH_SHORT, thShort } from '../lib/data.js';
 
 const firstName = (full = '') => {
   const cleaned = full.trim().replace(/^(นาย|นางสาว|นาง|ด\.ช\.|ด\.ญ\.|คุณ)\s*/, '');
@@ -48,7 +48,7 @@ export default function CalendarView({ patients, onPick }) {
       <header className="page-head">
         <div>
           <h2>ปฏิทินโทรติดตาม</h2>
-          <p>คำนวณวันโทรอัตโนมัติ · Negative: Day 7, 14, 28 · Unknown/Positive: Day 7, 14, 21, 28, 63</p>
+          <p>คำนวณวันโทรอัตโนมัติจากวันเริ่มยา ตามตารางของแต่ละยาในหน้าตั้งค่ายา · แบบเดิม: Negative Day 7, 14, 28 · Positive Day 7, 14, 21, 28, 63 · Unknown Day 7, 14, 21, 28, 42, 63</p>
         </div>
       </header>
 
@@ -62,7 +62,7 @@ export default function CalendarView({ patients, onPick }) {
               <button className="btn btn-secondary btn-sm" onClick={goToday}>วันนี้</button>
             </div>
             <div className="legend">
-              <span className="chip w1"><i />W1</span><span className="chip w2"><i />W2</span><span className="chip w3"><i />W3</span><span className="chip w4"><i />W4</span><span className="chip w9"><i />W9</span><span className="chip lab"><i />รอผลยีน</span>
+              {weeksInUse().map((w) => <span key={w.id} className={`chip ${w.id}`}><i />{w.label}</span>)}<span className="chip lab"><i />รอผลยีน</span>
             </div>
           </div>
           <div className="cal-grid" role="grid" aria-label="ปฏิทินนัดโทร">

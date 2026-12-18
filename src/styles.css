@@ -27,6 +27,10 @@
   --lid-w2: #ff9a3c;
   --lid-w3: #f5c533;
   --lid-w4: #34bf8a;
+  --lid-w5: #1fb5c4;
+  --lid-w6: #9b6cf0;
+  --lid-w7: #e05fae;
+  --lid-w8: #9a7356;
   --lid-w9: #4a8df8;
 
   /* ADR outcome colours */
@@ -294,7 +298,7 @@ table.data .drug-gene[title] { display: -webkit-box; -webkit-line-clamp: 2; -web
 .cal-day.past .dnum { color: #9aa1ab; }
 .chip { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); font-weight: 500; }
 .chip i { width: 9px; height: 9px; border-radius: 3px; flex: none; background: var(--lid, var(--ink-3)); }
-.chip.w1, .day-item.w1 { --lid: var(--lid-w1); } .chip.w2, .day-item.w2 { --lid: var(--lid-w2); } .chip.w3, .day-item.w3 { --lid: var(--lid-w3); } .chip.w4, .day-item.w4 { --lid: var(--lid-w4); } .chip.w9, .day-item.w9 { --lid: var(--lid-w9); }
+.chip.w1, .day-item.w1 { --lid: var(--lid-w1); } .chip.w2, .day-item.w2 { --lid: var(--lid-w2); } .chip.w3, .day-item.w3 { --lid: var(--lid-w3); } .chip.w4, .day-item.w4 { --lid: var(--lid-w4); } .chip.w5, .day-item.w5 { --lid: var(--lid-w5); } .chip.w6, .day-item.w6 { --lid: var(--lid-w6); } .chip.w7, .day-item.w7 { --lid: var(--lid-w7); } .chip.w8, .day-item.w8 { --lid: var(--lid-w8); } .chip.w9, .day-item.w9 { --lid: var(--lid-w9); }
 .chip.done { color: #9aa1ab; text-decoration: line-through; }
 .chip.over { color: var(--over-ink); font-weight: 600; }
 .chip.due { color: var(--accent-ink); font-weight: 600; }
@@ -443,6 +447,9 @@ dialog.report[open] { animation: pop-in 220ms var(--ease-out); }
 .rd-table td.rd-wk { text-align: center; }
 .rd-muted { color: #000; }
 .rd-sub { font-size: 0.92em; margin-top: 2px; }
+.rd-list { margin: 0; padding-left: 18px; list-style: disc; }
+.rd-list li + li { margin-top: 2px; }
+.rd-note { white-space: pre-line; }
 .rd-blank { display: inline-block; width: 240px; border-bottom: 1.5px dotted #333; vertical-align: baseline; margin: 0 4px; }
 .rd-blank.wide { width: 70%; }
 .rd-summary { margin-top: 24px; padding: 16px; border: 1.5px solid var(--rd-line); background: var(--rd-fill); display: flex; flex-direction: column; gap: 14px; min-height: 120px; }
@@ -779,12 +786,13 @@ table.adr-table .row-actions { gap: 4px; flex-wrap: nowrap; }
 .panel > .adr-sum { margin: 0; padding: 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
 
 /* Drug tabs inside a page */
-.page-tabs { display: flex; gap: 4px; margin: -4px 0 16px; border-bottom: 1px solid var(--line); }
+.page-tabs { display: flex; gap: 4px; margin: -4px 0 16px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.page-tabs button { flex: none; white-space: nowrap; }
 .page-tabs button { position: relative; display: inline-flex; align-items: baseline; gap: 8px; padding: 10px 16px 12px; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; color: var(--ink-3); cursor: pointer; }
 .page-tabs button span { font-size: 12px; font-weight: 400; }
 .page-tabs button:hover { color: var(--ink); }
 .page-tabs button[aria-selected='true'] { color: var(--ink); }
-.page-tabs button[aria-selected='true']::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
+.page-tabs button[aria-selected='true']::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; height: 2px; border-radius: 2px; background: var(--accent); }
 .page-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
 @media (max-width: 1500px) { .top-actions .btn-quiet { font-size: 0; gap: 0; padding: 0 10px; } .top-actions .btn-quiet svg { margin: 0; } }
 .pos-act-l { display: flex; flex-direction: column; line-height: 1.25; }
@@ -839,3 +847,40 @@ input.input[readonly] { background: var(--surface-2); color: var(--ink-2); curso
 
 .link-btn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .link-btn:hover { color: var(--accent); }
+
+/* ---------- admin: drug & gene settings ---------- */
+.admin-editor { margin-bottom: 20px; }
+.admin-editor-body { display: flex; flex-direction: column; gap: 24px; }
+.admin-step { border: 0; margin: 0; padding: 0; min-width: 0; }
+.admin-step legend { padding: 0; }
+.admin-step h3 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+.admin-step > .small { margin: 0 0 12px; max-width: 72ch; }
+.his-search { display: flex; flex-direction: column; gap: 12px; }
+.his-search-row { display: flex; gap: 8px; max-width: 520px; }
+.his-search-row .input { flex: 1; }
+.his-result { display: flex; align-items: flex-start; gap: 16px; padding: 12px 16px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); max-width: 760px; }
+.his-result-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.his-result-title { font-size: 14px; }
+.his-warn { font-size: 13px; color: var(--over-ink); }
+.code-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-width: 760px; }
+.code-list li { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+.code-name { flex: 1; min-width: 0; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-kind { display: inline-block; min-width: 34px; text-align: center; font-size: 12px; font-weight: 600; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--ink-2); }
+.code-kind.lab { background: var(--accent-tint); color: var(--accent-ink); }
+.code-line + .code-line { margin-top: 4px; }
+.sched-opts { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.week-ticks { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 12px 0 0 24px; }
+.field-err { font-size: 12px; color: var(--over-ink); margin-top: 8px; }
+.admin-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+tr.row-off td { color: var(--ink-3); }
+.top-actions .icon-btn[aria-current="page"] { background: var(--accent-tint); color: var(--accent-ink); }
+.sched-table { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+.sched-row { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+.sched-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.sched-presets { display: flex; gap: 8px; margin-left: auto; }
+.sched-row .week-ticks { margin: 10px 0 0; }
+.sched-line { white-space: nowrap; font-size: 13px; }
+.sched-line + .sched-line { margin-top: 2px; }
+.tone-lost { --tone: #6b7280; }
+.tone-other { --tone: var(--accent); }
+.summary-custom { margin: 12px 0 16px; }

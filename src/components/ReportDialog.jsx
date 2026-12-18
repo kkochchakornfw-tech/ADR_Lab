@@ -1,6 +1,6 @@
 import { Printer, X } from 'lucide-react';
 import { useDialog } from './ui.jsx';
-import { organizer, adrMeta, symptomText, channelTh, thDate, geneOf, summaryTextOf } from '../lib/data.js';
+import { organizer, weeksInUse, reportLines, channelTh, thDate, geneOf, summaryText, noteWithOldSummary } from '../lib/data.js';
 
 function pgxText(p) {
   if (p.pgxResult !== 'Unknown') return p.pgxResult;
@@ -9,17 +9,9 @@ function pgxText(p) {
   return 'Unknown (ไม่ระบุสาเหตุ)';
 }
 
-/* The summary sentence from the patient form; any "…" left in it prints as a dotted line to write on. */
-function SummaryText({ text }) {
-  if (!text.trim()) return <span className="rd-blank wide" aria-label="เว้นว่างไว้เขียน" />;
-  const parts = text.split('…');
-  return parts.map((t, i) => (
-    <span key={i}>{t}{i < parts.length - 1 && <span className="rd-blank" aria-label="เว้นว่างไว้เขียน" />}</span>
-  ));
-}
-
 export default function ReportDialog({ patient: p, onClose }) {
   const ref = useDialog(!!p, onClose);
+  const inUse = new Set(weeksInUse(p ? [p] : []).map((w) => w.id));
 
   const print = () => {
     document.body.classList.add('printing-report');
@@ -67,8 +59,8 @@ export default function ReportDialog({ patient: p, onClose }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {/* weeks 1, 2, 3, 4, 9 as on the paper form, stopping at a week marked "ติดตามไม่ได้" */}
-                  {organizer(p).filter((c) => !c.afterLost).map((c) => {
+                  {/* every week in use by any drug, as on the paper form, stopping at a week marked "ติดตามไม่ได้" */}
+                  {organizer(p).filter((c) => !c.afterLost && inUse.has(c.id)).map((c) => {
                     const w = c.data;
                     const wk = <td className="rd-wk">{c.label.slice(1)}</td>;
                     if (c.state !== 'done') {
@@ -91,8 +83,9 @@ export default function ReportDialog({ patient: p, onClose }) {
                         <td>{channelTh(w)}</td>
                         <td>{w.resp === 'relative' ? `ญาติ (${w.rel || '-'})` : 'ผู้ป่วย'}</td>
                         <td>
-                          {adrMeta(w.adr).report}{w.note ? ` : ${w.note}` : ''}
-                          {symptomText(w) && <div className="rd-sub">{symptomText(w)}</div>}
+                          <ul className="rd-list">
+                            {reportLines(w).map((line, i) => <li key={i}>{line}</li>)}
+                          </ul>
                         </td>
                         <td>{w.pharm || '-'}</td>
                       </tr>
@@ -102,8 +95,8 @@ export default function ReportDialog({ patient: p, onClose }) {
               </table>
 
               <div className="rd-summary">
-                <div><b>สรุปผลภาพรวม/สถานะจากการติดตามผู้ป่วย :</b> <SummaryText text={summaryTextOf(p)} /></div>
-                <div><b>Note (อาการ/รายละเอียด):</b> {p.adrSummaryNote || '-'}</div>
+                <div><b>สรุปผลภาพรวม/สถานะจากการติดตามผู้ป่วย :</b> {summaryText(p) || '-'}</div>
+                <div className="rd-note"><b>Note (อาการ/รายละเอียด):</b> {noteWithOldSummary(p) || '-'}</div>
               </div>
             </article>
           </div>

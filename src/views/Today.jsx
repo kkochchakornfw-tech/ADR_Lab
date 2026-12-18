@@ -32,7 +32,6 @@ export default function TodayHead({ patients, onGo }) {
 
   const headline = q.dueN
     ? <>วันนี้ต้องโทรติดตาม <em>{q.dueN} ราย</em></>
-    : q.overN ? <>วันนี้ไม่มีคิวใหม่ แต่ค้างโทร <em style={{ color: 'var(--over)' }}>{q.overN} ราย</em></>
     : <>วันนี้ไม่มีคิวโทรติดตาม</>;
 
   return (
@@ -44,7 +43,7 @@ export default function TodayHead({ patients, onGo }) {
       </div>
       <div className="today-stats">
         {[
-          { n: q.callToday, label: 'ต้องโทรวันนี้ (คน) รวมที่เกินกำหนด', alert: true, go: () => onGo('adr') },
+          { n: q.dueN, label: 'ต้องโทรวันนี้ (คน)', alert: true, go: () => onGo('adr') },
           { n: q.lab.length, label: 'ผลแล็บออกแล้ว รอโทรแจ้ง', alert: true, go: () => onGo('lab') },
           { n: q.card.length, label: 'Positive ยังไม่ให้บัตร / ไม่บันทึก IMED', alert: true, go: () => onGo('lab') },
           { n: q.waiting.length, label: 'รอผลตรวจยีน', go: () => onGo('lab') },

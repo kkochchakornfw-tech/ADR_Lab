@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ClipboardList, FlaskConical, CalendarDays, BarChart3, UserPlus, Database, LogOut } from 'lucide-react';
+import { ClipboardList, FlaskConical, CalendarDays, BarChart3, UserPlus, Database, LogOut, Settings } from 'lucide-react';
 import LabDashboard from './views/LabDashboard.jsx';
 import { ToastProvider, useToast, ConfirmDialog } from './components/ui.jsx';
 import PatientSheet from './components/PatientSheet.jsx';
@@ -11,7 +11,9 @@ import CalendarView from './views/CalendarView.jsx';
 import Dashboard from './views/Dashboard.jsx';
 import FollowDashboard from './views/FollowDashboard.jsx';
 import Login from './views/Login.jsx';
-import { loadSession, saveSession } from './lib/auth.js';
+import Admin from './views/Admin.jsx';
+import { loadSession, saveSession, isAdmin } from './lib/auth.js';
+import { loadDrugs, saveDrugs } from './lib/drugs.js';
 import { loadPatients, savePatients, samplePatients, todayIso, rememberPharmacist } from './lib/data.js';
 
 const VIEWS = [
@@ -19,15 +21,16 @@ const VIEWS = [
   { id: 'adr', label: 'ติดตาม ADR', icon: ClipboardList },
   { id: 'lab', label: 'Trigger tool', icon: FlaskConical },
   { id: 'followdash', label: 'KPI การโทรติดตาม', icon: BarChart3 },
-  { id: 'dashboard', label: 'การสั่งตรวจยีนส์ของแพทย์', icon: BarChart3 },
-  { id: 'labdash', label: 'Action positive gene', icon: BarChart3 },
+  { id: 'dashboard', label: 'แดชบอร์ดติดตามการใช้ยา', icon: BarChart3 },
+  { id: 'labdash', label: 'แดชบอร์ดติดตามผลตรวจยีน', icon: BarChart3 },
 ];
 
 const val = (v) => (v && v !== '-' ? v : '');
 
-const initialView = () => {
+/* 'admin' is reachable only from the settings button, and only for admins */
+const initialView = (admin) => {
   const h = location.hash.slice(1);
-  return VIEWS.some((v) => v.id === h) ? h : 'calendar';
+  return VIEWS.some((v) => v.id === h) || (admin && h === 'admin') ? h : 'calendar';
 };
 
 function Shell({ user, onLogout }) {
@@ -40,7 +43,10 @@ function Shell({ user, onLogout }) {
     savePatients(s);
     return s;
   });
-  const [view, setView] = useState(initialView);
+  const admin = isAdmin(user);
+  const [view, setView] = useState(() => initialView(admin));
+  const [drugs, setDrugs] = useState(loadDrugs);
+  const changeDrugs = (list) => { saveDrugs(list); setDrugs(list); };
   const [sheet, setSheet] = useState(null);         // { patient?, focusWeek? }
   const [report, setReport] = useState(null);
   const [del, setDel] = useState(null);
@@ -49,10 +55,10 @@ function Shell({ user, onLogout }) {
   /* every record this session is signed with the logged-in pharmacist */
   useEffect(() => { rememberPharmacist(user.name); }, [user.name]);
   useEffect(() => {
-    const onHash = () => setView(initialView());
+    const onHash = () => setView(initialView(admin));
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
-  }, []);
+  }, [admin]);
   const go = (id) => { location.hash = id; setView(id); document.getElementById('main')?.focus({ preventScroll: true }); window.scrollTo(0, 0); };
 
   const q = todayQueues(patients, todayIso());
@@ -100,7 +106,6 @@ function Shell({ user, onLogout }) {
 
   const badge = (id) => {
     if (id === 'calendar') {
-      if (q.overN) return <span className="count over" aria-label={`ต้องโทรวันนี้ ${q.callToday} คน`}>{q.callToday}</span>;
       if (q.dueN) return <span className="count due" aria-label={`ต้องโทรวันนี้ ${q.dueN} คน`}>{q.dueN}</span>;
     }
     if (id === 'lab' && q.lab.length) return <span className="count">{q.lab.length}</span>;
@@ -130,6 +135,9 @@ function Shell({ user, onLogout }) {
             </nav>
             <div className="top-actions">
               <button className="btn btn-quiet btn-sm" onClick={loadSamples} title="ข้อมูลตัวอย่าง"><Database size={16} aria-hidden /> ข้อมูลตัวอย่าง</button>
+              {admin && (
+                <button className="icon-btn" aria-current={view === 'admin' ? 'page' : undefined} onClick={() => go('admin')} aria-label="ตั้งค่ายาและยีน (Admin)" title="ตั้งค่ายาและยีน (Admin)"><Settings size={18} /></button>
+              )}
               <button className="btn btn-primary" onClick={() => setSheet({})}><UserPlus size={16} aria-hidden /> เพิ่มผู้ป่วย</button>
               <span className="user-chip">
                 <span className="user-name">{user.name}</span>
@@ -146,6 +154,7 @@ function Shell({ user, onLogout }) {
           {view === 'followdash' && <FollowDashboard patients={patients} />}
           {view === 'dashboard' && <Dashboard patients={patients} />}
           {view === 'labdash' && <LabDashboard patients={patients} onEdit={edit} />}
+          {view === 'admin' && admin && <Admin drugs={drugs} patients={patients} onChange={changeDrugs} />}
         </main>
       </div>
 

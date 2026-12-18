@@ -26,7 +26,9 @@ function Done({ on, by, at, extra, text }) {
 
 /** Action positive gene: gene-test cases (drug not started), one page per drug. */
 export default function LabDashboard({ patients, onEdit }) {
-  const [drug, setDrug] = useState(DRUG_LIST[0]);
+  const [picked, setDrug] = useState(DRUG_LIST[0]);
+  /* one tab per active drug on the settings page; a drug switched off falls back to the first tab */
+  const drug = DRUG_LIST.includes(picked) ? picked : DRUG_LIST[0];
   const lab = useMemo(() => patients.filter((p) => isGeneTest(p) && p.drug === drug), [patients, drug]);
   const [ym, setYm] = useState(todayIso().slice(0, 7));
   const inMonth = lab.filter((p) => orderMonth(p) === ym);
@@ -37,7 +39,7 @@ export default function LabDashboard({ patients, onEdit }) {
     <>
       <header className="page-head">
         <div>
-          <h1>Action positive gene</h1>
+          <h1>แดชบอร์ดติดตามผลตรวจยีน</h1>
           <p>ผู้ป่วยส่งตรวจยีน ยังไม่เริ่มยา · นับตามวันที่ส่งตรวจ</p>
         </div>
         <MonthPicker items={lab} monthOf={orderMonth} value={ym} onChange={setYm} />

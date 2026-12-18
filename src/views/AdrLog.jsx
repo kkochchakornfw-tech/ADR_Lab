@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { Search, Pencil, Printer, Trash2 } from 'lucide-react';
 import { WeekCell, PgxBadge, AdrLabel, Empty } from '../components/ui.jsx';
-import { categoryOf, thDate, statusLabel, geneOf, isActive, organizer, WEEKS, ADR_OUTCOMES } from '../lib/data.js';
+import { categoryOf, thDate, statusLabel, geneOf, isActive, organizer, weeksInUse, ADR_OUTCOMES } from '../lib/data.js';
+import { DRUG_LIST } from '../lib/drugs.js';
 
 export default function AdrLog({ patients, onPick, onEdit, onPrint, onDelete }) {
   const [drug, setDrug] = useState('all');
   const [pgx, setPgx] = useState('all');
   const [status, setStatus] = useState('active');
+  const shown = weeksInUse(patients);
+  const showIds = new Set(shown.map((w) => w.id));
   const [q, setQ] = useState('');
 
   const started = patients.filter((p) => categoryOf(p) === 'started');
@@ -29,7 +32,7 @@ export default function AdrLog({ patients, onPick, onEdit, onPrint, onDelete }) 
       <section className="panel">
         <div className="toolbar">
           <div className="segmented" role="group" aria-label="กรองตามตัวยา">
-            {[['all', 'ทุกยา'], ['Allopurinol', 'Allopurinol'], ['Carbamazepine', 'Carbamazepine']].map(([v, l]) => (
+            {[['all', 'ทุกยา'], ...DRUG_LIST.map((n) => [n, n])].map(([v, l]) => (
               <button key={v} aria-pressed={drug === v} onClick={() => setDrug(v)}>{l}</button>
             ))}
           </div>
@@ -79,7 +82,7 @@ export default function AdrLog({ patients, onPick, onEdit, onPrint, onDelete }) 
                   <th>ยา / ขนาดยา</th>
                   <th>เริ่มยา</th>
                   <th>ผลยีน</th>
-                  {WEEKS.map((wk) => <th key={wk.id} className="week-th">{wk.label} <span>(Day {wk.day})</span></th>)}
+                  {shown.map((wk) => <th key={wk.id} className="week-th">{wk.label} <span>(Day {wk.day})</span></th>)}
                   <th>สรุปผล</th>
                   <th className="col-actions"><span className="sr-only">จัดการ</span></th>
                 </tr>
@@ -98,12 +101,12 @@ export default function AdrLog({ patients, onPick, onEdit, onPrint, onDelete }) 
                     </td>
                     <td className="tabular" style={{ whiteSpace: 'nowrap' }}>{thDate(p.startDate)}</td>
                     <td><PgxBadge value={p.pgxResult} /><div className="drug-gene">{geneOf(p.drug)}</div></td>
-                    {organizer(p).map((c) => (
+                    {organizer(p).filter((c) => showIds.has(c.id)).map((c) => (
                       <td key={c.id} className="week-td"><WeekCell cell={c} onPick={(w) => onPick(p, w)} /></td>
                     ))}
                     <td style={{ whiteSpace: 'nowrap' }}>
                       <AdrLabel value={p.adrSummary} />
-                      <div className="small muted">{statusLabel(p.status)}</div>
+                      {!isActive(p) && <div className="small muted">{statusLabel(p.status)}</div>}
                     </td>
                     <td className="col-actions">
                       <div className="row-actions">

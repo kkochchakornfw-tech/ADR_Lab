@@ -4,27 +4,44 @@
 export const STORAGE_KEY = 'adr_app_patients_v5';
 const PHARM_KEY = 'adr_app_last_pharmacist';
 
-export const DRUGS = {
-  Allopurinol: { gene: 'HLA-B*58:01', short: 'Allo' },
-  Carbamazepine: { gene: 'HLA-B*15:02', short: 'Carba' },
-};
+import { DRUGS, DRUG_LIST, drugWeeks, usedWeekIds } from './drugs.js';
+export { DRUGS, DRUG_LIST };
 
 export const WEEKS = [
   { id: 'w1', label: 'W1', day: 7 },
   { id: 'w2', label: 'W2', day: 14 },
   { id: 'w3', label: 'W3', day: 21 },
   { id: 'w4', label: 'W4', day: 28 },
+  { id: 'w5', label: 'W5', day: 35 },
+  { id: 'w6', label: 'W6', day: 42 },
+  { id: 'w7', label: 'W7', day: 49 },
+  { id: 'w8', label: 'W8', day: 56 },
   { id: 'w9', label: 'W9', day: 63 },
 ];
+/**
+ * Weeks that at least one drug schedules, plus any week already recorded for the given patients
+ * (so a call saved before a schedule change still shows). Tables, the calendar legend and the report use this.
+ */
+export const weeksInUse = (patients = []) => {
+  const used = usedWeekIds();
+  patients.forEach((p) => WEEKS.forEach((w) => { const x = p[`${w.id}Data`]; if (x && (x.done || x.lost)) used.add(w.id); }));
+  return WEEKS.filter((w) => used.has(w.id));
+};
 
 /* `value` is what gets stored and must not change; `label` is shown in forms, `short` in tight table cells */
 export const ADR_OUTCOMES = [
-  { value: 'No ADR', th: 'ไม่พบอาการ', report: 'ผู้ป่วยปฏิเสธมีอาการไม่พึงประสงค์จากยา', tone: 'ok' },
-  { value: 'Side effects', th: 'อาการข้างเคียง', report: 'เกิดอาการข้างเคียงจากยา', tone: 'side' },
-  { value: 'Allergy (minor)', th: 'แพ้ยาไม่รุนแรง', report: 'สงสัยแพ้ยาชนิดไม่รุนแรง', tone: 'minor' },
-  { value: 'Allergy (major)', label: 'Allergy (Seriously:Anaphylaxis, SJS, TEN, DRESS)', short: 'Allergy (Seriously)', th: 'แพ้ยารุนแรง', report: 'สงสัยแพ้ยาชนิดรุนแรง', tone: 'major' },
+  { value: 'No ADR', th: 'ไม่พบอาการ', report: 'ผู้ป่วยปฏิเสธอาการไม่พึงประสงค์จากยา', tone: 'ok' },
+  { value: 'Side effects', th: 'อาการข้างเคียง', report: 'ผู้ป่วยเกิดอาการข้างเคียงจากการใช้ยา', tone: 'side' },
+  { value: 'Allergy (minor)', th: 'แพ้ยาไม่รุนแรง', report: 'ผู้ป่วยสงสัยแพ้ยาชนิดไม่รุนแรง', tone: 'minor' },
+  { value: 'Allergy (major)', label: 'Allergy (Seriously:Anaphylaxis, SJS, TEN, DRESS)', short: 'Allergy (Seriously)', th: 'แพ้ยารุนแรง', report: 'ผู้ป่วยสงสัยแพ้ยาชนิดรุนแรง', tone: 'major' },
 ];
-export const adrMeta = (v) => ADR_OUTCOMES.find((o) => o.value === v) || ADR_OUTCOMES[0];
+/** Overall-summary choices: the weekly results plus "could not follow up" and a free-text "other". */
+export const SUMMARY_OUTCOMES = [
+  ...ADR_OUTCOMES,
+  { value: 'Lost to follow-up', label: 'ไม่สามารถติดตามผู้ป่วยได้', short: 'ติดตามไม่ได้', th: 'ไม่สามารถติดตามผู้ป่วยได้', report: 'ไม่สามารถติดตามผู้ป่วยได้', tone: 'lost' },
+  { value: 'Other', label: 'อื่น ๆ (พิมพ์เอง)', short: 'อื่น ๆ', th: 'อื่น ๆ (พิมพ์เอง)', report: '', tone: 'other' },
+];
+export const adrMeta = (v) => SUMMARY_OUTCOMES.find((o) => o.value === v) || ADR_OUTCOMES[0];
 /** Starting text for the overall summary; "…" is the part the pharmacist fills in. */
 const SUMMARY_TEMPLATE = {
   'No ADR': 'จากการติดตามผู้ป่วย…ไม่เกิดอาการไม่พึงประสงค์',
@@ -36,6 +53,18 @@ export const summaryTemplate = (adr) => SUMMARY_TEMPLATE[adr] || SUMMARY_TEMPLAT
 export const isSummaryTemplate = (text) => Object.values(SUMMARY_TEMPLATE).includes(text);
 /** The summary sentence for a patient: what was typed, or the template if the field was never filled. */
 export const summaryTextOf = (p) => (p.adrSummaryText == null ? summaryTemplate(p.adrSummary) : p.adrSummaryText);
+/** Overall result as printed on the report: the full sentence of the picked option, or the typed text for "อื่น ๆ". */
+export const summaryText = (p) => (p.adrSummary === 'Other' ? (p.adrSummaryCustom || '').trim() : adrMeta(p.adrSummary).report);
+/**
+ * The report sentence used to be free text. Text a pharmacist wrote there (not a template, not empty)
+ * moves into the note so it still prints; the note is the one free-text field now.
+ */
+export function noteWithOldSummary(p) {
+  const old = (p.adrSummaryText || '').trim();
+  const note = p.adrSummaryNote || '';
+  if (!old || isSummaryTemplate(old) || note.includes(old)) return note;
+  return note.trim() ? `${old}\n${note}` : old;
+}
 export const adrLabel = (v) => adrMeta(v).label || adrMeta(v).value;
 export const adrShort = (v) => adrMeta(v).short || adrMeta(v).value;
 
@@ -50,6 +79,8 @@ export const COMPLIANCE = [
   { value: 'หยุดยาเอง', label: 'หยุดยาเอง', tone: 'minor' },
 ];
 export const MONITOR_NORMAL = 'ปกติ';
+/** Auto text written into the note next to "ปกติ", and removed again when ปกติ is unpicked. */
+export const NORMAL_TEXT = 'ไม่มีผื่น ไม่มีไข้ ไม่มีอาการอักเสบของเยื่อบุ';
 export const MONITOR_SYMPTOMS = ['ไข้', 'ปวดกล้ามเนื้อ', 'ปวดศีรษะ', 'ไอ', 'น้ำมูกไหล', 'เจ็บคอ', 'ผื่น'];
 const CHIP_VALUES = [...COMPLIANCE.map((c) => c.value), MONITOR_NORMAL, ...MONITOR_SYMPTOMS];
 
@@ -59,7 +90,7 @@ export const chipsOf = (note) => noteParts(note).filter((s) => CHIP_VALUES.inclu
 /** Toggle one chip in the note, keeping the free text. Compliance is single-choice; ปกติ excludes symptoms. */
 export function toggleChip(note, value) {
   const parts = noteParts(note);
-  const custom = parts.filter((s) => !CHIP_VALUES.includes(s));
+  const custom = parts.filter((s) => !CHIP_VALUES.includes(s) && s !== NORMAL_TEXT);
   let picked = parts.filter((s) => CHIP_VALUES.includes(s));
   if (picked.includes(value)) picked = picked.filter((s) => s !== value);
   else {
@@ -69,12 +100,34 @@ export function toggleChip(note, value) {
     picked.push(value);
   }
   picked.sort((a, b) => CHIP_VALUES.indexOf(a) - CHIP_VALUES.indexOf(b));
-  return [...picked, ...custom].join(', ');
+  const auto = picked.includes(MONITOR_NORMAL) ? [NORMAL_TEXT] : [];
+  return [...picked, ...auto, ...custom].join(', ');
 }
 /** Symptoms picked in a week's note. */
 export const symptomsOf = (w) => chipsOf(w && w.note).filter((s) => MONITOR_SYMPTOMS.includes(s));
 /** Kept for the printed report: the note already carries the chips, so nothing extra to print. */
 export const symptomText = () => '';
+
+/* Printed wording: compliance reads "ทานยา…"; "ปกติ" expands to the standard no-symptom sentence. */
+const COMPLIANCE_PRINT = { 'กินยาสม่ำเสมอ': 'ทานยาสม่ำเสมอ', 'กินยาไม่สม่ำเสมอ': 'ทานยาไม่สม่ำเสมอ', 'หยุดยาเอง': 'หยุดยาเอง' };
+/**
+ * Bullet lines for one recorded week on the printed report:
+ * compliance · "ADR sentence : symptoms + typed note" (auto text for "ปกติ").
+ */
+export function reportLines(w) {
+  const parts = noteParts(w && w.note);
+  const lines = [];
+  const comp = parts.find((s) => COMPLIANCE_PRINT[s]);
+  if (comp) lines.push(COMPLIANCE_PRINT[comp]);
+  const sym = parts.filter((s) => MONITOR_SYMPTOMS.includes(s));
+  const symText = sym.length ? `มีอาการ ${sym.join(', ')}` : parts.includes(MONITOR_NORMAL) ? NORMAL_TEXT : '';
+  const adr = adrMeta(w && w.adr).report;
+  /* the typed note is part of what the patient reported, so it follows the symptoms on the same line */
+  const free = parts.filter((s) => !CHIP_VALUES.includes(s) && s !== NORMAL_TEXT).join(', ');
+  const detail = [symText, free].filter(Boolean).join(' ');
+  lines.push(detail ? `${adr} : ${detail}` : adr);
+  return lines;
+}
 
 export const CHANNELS = [
   { value: 'Telephone', th: 'โทรศัพท์' },
@@ -158,8 +211,8 @@ export const categoryOf = (p) => p.patientCategory || (p.startDate === '-' ? 'pe
 export const isActive = (p) => (p.status || 'กำลังติดตาม') === 'กำลังติดตาม';
 export const geneOf = (drug) => (DRUGS[drug] || {}).gene || '';
 
-/** Weeks the protocol schedules for this PGx result. Negative skips W3 and W9. */
-export const scheduledWeeks = (pgx) => (pgx === 'Negative' ? ['w1', 'w2', 'w4'] : ['w1', 'w2', 'w3', 'w4', 'w9']);
+/** Weeks scheduled for this drug and PGx result: the drug's setting on the admin page (drugs.js). */
+export const scheduledWeeks = (pgx, drug) => drugWeeks(drug, pgx);
 
 /** A week counts as recorded when it was explicitly saved, or (legacy data) carries a pharmacist or note. */
 export const isRecorded = (w) => !!(w && (w.done || (w.pharm && w.pharm.trim()) || (w.note && w.note.trim())));
@@ -187,7 +240,7 @@ export const weekDate = (p, wk) => {
 };
 
 export function organizer(p, today = todayIso()) {
-  const sched = scheduledWeeks(p.pgxResult);
+  const sched = scheduledWeeks(p.pgxResult, p.drug);
   let cut = false; // a scheduled week was marked lost: the follow-up stops there
   return WEEKS.map((wk) => {
     const data = p[`${wk.id}Data`] || null;
@@ -222,14 +275,14 @@ export const blankPatient = () => ({
   hn: '', vn: '', name: '', dob: '', phone: '',
   drug: 'Allopurinol', regimen: '', startDate: '',
   orderingDoctor: '', orderDate: '',
-  pgxResult: 'Negative', allergyCardIssued: false, posImedRecorded: false, labName: '', expectedResultDate: '',
+  pgxResult: '', allergyCardIssued: false, posImedRecorded: false, labName: '', expectedResultDate: '',
   allergyCardDoctor: '', allergyCardNote: '', posImedDoctor: '', posImedNote: '',
   allergyCardBy: '', allergyCardAt: '', posImedBy: '', posImedAt: '',
   labResultDate: '', notifyStatus: 'ยังไม่ได้แจ้ง', notifyPharm: '', notifyDate: '',
   refusalType: 'PhysicianRefusal', docReason: '', keyOccurrence: 'Key Occurrence เรียบร้อยแล้ว',
   patReason: '', imedRecorded: 'บันทึกแล้ว', signedForm: 'เซ็นเรียบร้อย',
-  w1Data: emptyWeek(), w2Data: emptyWeek(), w3Data: emptyWeek(), w4Data: emptyWeek(), w9Data: emptyWeek(),
-  adrSummary: 'No ADR', adrSummaryNote: '', status: 'กำลังติดตาม',
+  w1Data: emptyWeek(), w2Data: emptyWeek(), w3Data: emptyWeek(), w4Data: emptyWeek(), w6Data: emptyWeek(), w9Data: emptyWeek(),
+  adrSummary: 'No ADR', adrSummaryCustom: '', adrSummaryNote: '', status: 'กำลังติดตาม',
 });
 
 export function uid() {
