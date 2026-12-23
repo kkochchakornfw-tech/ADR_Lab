@@ -161,7 +161,7 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
               <Field label="HN" required error={err('hn')}>
                 <input className="input tabular" value={d.hn} onChange={(e) => set('hn', e.target.value)} placeholder="67-13-027371" aria-invalid={!!err('hn')} />
               </Field>
-              <Field label="VN (visit ที่ส่งตรวจ lab)" required error={err('vn')}>
+              <Field label="VN" required error={err('vn')}>
                 {/* HN is the person; VN pins the visit, so a gene test repeated another year is not mixed up */}
                 <input className="input tabular" value={d.vn || ''} onChange={(e) => set('vn', e.target.value)} placeholder="เลข visit ที่ส่งตรวจยีน" aria-invalid={!!err('vn')} />
               </Field>
@@ -309,7 +309,7 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
                   <Field label="เหตุผลของผู้ป่วย">
                     <input className="input" value={d.patReason} onChange={(e) => set('patReason', e.target.value)} placeholder="เช่น ไม่สมัครใจตรวจ / ค่าใช้จ่าย" />
                   </Field>
-                  <Field label="Note ใน IMED">
+                  <Field label="Key Occurrence + Note ใน IMED">
                     <select className="select" value={d.imedRecorded} onChange={(e) => set('imedRecorded', e.target.value)}>
                       <option value="บันทึกแล้ว">เรียบร้อยแล้ว</option>
                       <option value="ยังไม่ได้บันทึก">ยังไม่ทำ</option>
