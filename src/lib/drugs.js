@@ -1,5 +1,5 @@
 // Drug / gene registry: which drugs the app follows, their gene test, HIS item codes and call schedule.
-// Admins edit it on the settings page. Stored in this browser until the app has a shared server.
+// Admins edit it on the settings page. Stored in the database, or in this browser in demo mode (see api.js).
 
 const KEY = 'adr_app_drug_config_v1';
 
@@ -45,7 +45,8 @@ function normalize(d) {
 export const DRUGS = {};          // name -> config, inactive ones included (old records still need their gene)
 export const DRUG_LIST = [];      // names of active drugs, in order
 
-function apply(list) {
+/** Load a registry into the live views without storing it (the server version keeps it in the database). */
+export function applyDrugs(list) {
   Object.keys(DRUGS).forEach((k) => delete DRUGS[k]);
   list.map(normalize).forEach((d) => { DRUGS[d.name] = d; });
   DRUG_LIST.splice(0, DRUG_LIST.length, ...list.filter((d) => d.active).map((d) => d.name));
@@ -61,11 +62,11 @@ export function loadDrugs() {
 }
 
 export function saveDrugs(list) {
-  apply(list);
+  applyDrugs(list);
   try { localStorage.setItem(KEY, JSON.stringify(list.map(normalize))); } catch { /* storage full or blocked */ }
 }
 
-apply(loadDrugs());
+applyDrugs(loadDrugs());
 
 /** Weeks scheduled for a patient on this drug with this gene result. */
 export function drugWeeks(drug, pgx) {

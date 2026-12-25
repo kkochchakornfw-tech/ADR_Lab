@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "adr-lab", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5173 }
+    { "name": "adr-lab", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5173 },
+    { "name": "adr-lab-db", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:db"], "port": 5173 }
   ]
 }

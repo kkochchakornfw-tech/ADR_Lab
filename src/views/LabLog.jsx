@@ -17,6 +17,8 @@ export function hasPendingWork(p) {
   return !hasDate(p.notifyDate);
 }
 
+const REVIEW = { choose: 'O310 · ตรวจตัวยาและเลือกผลเอง', unread: 'มีผลใน iMed แล้ว ต้องอ่านและเลือกผลเอง' };
+
 function NotifyState({ p }) {
   if (p.pgxResult !== 'Waiting' && p.pgxResult !== 'Positive' && isActive(p) && !hasDate(p.notifyDate)) {
     return <span className="badge over">ผลออกแล้ว ยังไม่แจ้งผล</span>;
@@ -101,7 +103,7 @@ function DateFilter({ value, onChange }) {
   );
 }
 
-export default function LabLog({ patients, onEdit, onDelete, onStart, onClose, onReopen }) {
+export default function LabLog({ patients, sync, onEdit, onDelete, onStart, onClose, onReopen }) {
   const [view, setView] = useState('todo');
   const [drug, setDrug] = useState('all');
   /* opens on yesterday's gene tests; ✕ or “ล้าง” goes back to every date */
@@ -125,6 +127,9 @@ export default function LabLog({ patients, onEdit, onDelete, onStart, onClose, o
         <div>
           <h1>Trigger tool</h1>
           <p>ส่งตรวจยีนแล้ว แพทย์ยังไม่เริ่มยา · รายการค้างไว้จนกว่าจะกดปิดเคส · “รอดำเนินการ” = รอผล, ผลออกแล้วยังไม่แจ้งผล หรือ Positive ยังไม่บันทึก IMED</p>
+          {sync && (sync.error
+            ? <p className="his-warn" role="status">ดึงข้อมูลจาก iMed ไม่สำเร็จ ระบบจะลองใหม่เอง{sync.okAt ? ` · ข้อมูลล่าสุด ${thDate(sync.okAt.slice(0, 10))} ${sync.okAt.slice(11, 16)}` : ''}</p>
+            : sync.okAt && <p className="small muted">ดึงจาก iMed ล่าสุด {thDate(sync.okAt.slice(0, 10))} {sync.okAt.slice(11, 16)}</p>)}
         </div>
       </header>
 
@@ -190,6 +195,7 @@ export default function LabLog({ patients, onEdit, onDelete, onStart, onClose, o
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
                         {!isOpen(p) && <span className="badge plain"><CheckCircle2 size={16} aria-hidden /> ปิดเคส{p.closedAt ? ` ${thDate(p.closedAt)}` : ''}</span>}
                         <NotifyState p={p} />
+                        {isOpen(p) && p.pgxResult === 'Waiting' && sync?.review?.[p.id] && <button type="button" className="link-btn" onClick={() => onEdit(p)}>{REVIEW[sync.review[p.id]]}</button>}
                         {p.pgxResult === 'Positive' && (p.allergyCardIssued
                           ? <span className="badge plain"><IdCard size={16} aria-hidden /> ให้บัตรแพ้ยาแล้ว</span>
                           : <span className="badge over"><IdCard size={16} aria-hidden /> ยังไม่ได้ให้บัตรแพ้ยา</span>)}

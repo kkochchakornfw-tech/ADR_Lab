@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Dna, User, ClipboardCheck, IdCard, CalendarClock, FileWarning } from 'lucide-react';
 import { useDialog, Field, PhoneLink, DateInput } from './ui.jsx';
 import { WeekCard } from './WeekForm.jsx';
+import GeneOrder from './GeneOrder.jsx';
+import { findPatient } from '../lib/his.js';
 import {
   blankPatient, emptyWeek, categoryOf, scheduledWeeks, WEEKS, DRUGS, DRUG_LIST, STATUSES, statusLabel,
   todayIso, worstAdr, isRecorded, organizer, thDate,
@@ -10,7 +12,7 @@ import {
 
 const val = (v) => (v === '-' || v === 'N/A' ? '' : v || '');
 
-function toDraft(p) {
+export function toDraft(p) {
   const d = { ...blankPatient(), ...p };
   d.patientCategory = categoryOf(p);
   ['startDate', 'labResultDate', 'notifyDate', 'notifyPharm', 'orderDate', 'dob'].forEach((k) => { d[k] = val(d[k]); });
@@ -32,7 +34,7 @@ function toDraft(p) {
 }
 
 /** Same stored shape as the original app, so data stays compatible. */
-function fromDraft(d) {
+export function fromDraft(d) {
   const started = d.patientCategory === 'started';
   const pgx = d.pgxResult;
   const ref = pgx === 'Unknown' ? d.refusalType : 'N/A';
@@ -68,16 +70,38 @@ function fromDraft(d) {
   };
 }
 
-export default function PatientSheet({ user, open, patient, focusWeek, onClose, onSave }) {
+/** What an iMed gene order fills in. A started case keeps its own fields: there the doctor and date are those of the drug order. */
+function geneFields(order, category) {
+  if (!order) return {};
+  const drug = Object.values(DRUGS).find((x) => (x.codes || []).some((c) => c.code === order.code))?.name;
+  return {
+    ...(order.result ? { pgxResult: order.result } : {}),
+    ...(drug ? { drug } : {}), // O310 covers both drugs, so the choice stays with the pharmacist
+    ...(category === 'pending' ? { orderingDoctor: order.doctor, orderDate: order.orderDate, labResultDate: order.resultDate } : {}),
+  };
+}
+
+const visitLabel = (v) => [`${thDate(v.date)} ${v.time}`.trim(), `VN ${v.vn}`, v.an && `AN ${v.an}`, v.genes.length && `ตรวจยีน ${v.genes.map((g) => g.code).join(', ')}`].filter(Boolean).join(' · ');
+
+export default function PatientSheet({ user, imed, open, patient, focusWeek, onClose, onSave }) {
   const ref = useDialog(open, onClose, { animatedClose: true });
   const [d, setD] = useState(() => toDraft(blankPatient()));
   const [tried, setTried] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const isEdit = !!patient;
+  const [his, setHis] = useState({}); // iMed answer: { loading, error, visits, geneId }
+  const filled = useRef({});          // values that came from iMed, so they leave with the visit or HN they belong to
+  const lookup = useRef(0);           // only the latest search may answer
 
   useEffect(() => {
     if (!open) return;
     setD(toDraft(patient || blankPatient()));
     setTried(false);
+    setSaveError('');
+    lookup.current += 1;
+    filled.current = {};
+    setHis({});
     if (focusWeek) {
       const t = setTimeout(() => (document.getElementById(`form-${focusWeek}-card`) || followRef.current)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 260);
       return () => clearTimeout(t);
@@ -86,6 +110,67 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
   const followRef = useRef(null);
 
   const set = (k, v) => setD((s) => ({ ...s, [k]: v }));
+
+  /** Put iMed values in the form. A `keys` field iMed has no value for is emptied only if iMed filled it before. */
+  const fill = (values, keys, extra = {}) => {
+    const old = filled.current;
+    const next = { ...old };
+    keys.forEach((k) => { if (values[k]) next[k] = values[k]; else delete next[k]; });
+    filled.current = next;
+    setD((s) => {
+      const out = { ...s, ...extra };
+      keys.forEach((k) => { if (values[k]) out[k] = values[k]; else if (old[k] && s[k] === old[k]) out[k] = k === 'pgxResult' && s.patientCategory === 'pending' ? 'Waiting' : ''; });
+      if (values.drug) out.drug = values.drug;
+      return out;
+    });
+  };
+  const PERSON = ['name', 'dob', 'phone'];
+  const ORDER = ['orderingDoctor', 'orderDate', 'labResultDate', 'pgxResult'];
+
+  const changeHn = (hn) => {
+    lookup.current += 1;
+    if (his.visits) fill({}, [...PERSON, ...ORDER], { hn, vn: '' }); // the visit belongs to the HN searched before
+    else set('hn', hn);
+    setHis({});
+  };
+  const searchHn = async () => {
+    const hn = d.hn.trim();
+    if (!hn || his.loading) return;
+    const mine = ++lookup.current;
+    setHis({ loading: true });
+    try {
+      const p = await findPatient(hn);
+      if (mine !== lookup.current) return;
+      const known = p.visits.find((v) => v.vn === d.vn);
+      /* a phone number typed here may be newer than the one in iMed */
+      fill({ name: p.name, dob: p.dob, phone: d.phone || p.phone }, PERSON, { hn: p.hn });
+      setHis({ visits: p.visits, geneId: known?.genes.length === 1 ? known.genes[0].id : '' });
+    } catch (e) {
+      if (mine === lookup.current) setHis({ error: e.message });
+    }
+  };
+  /* a case still waiting opens with its iMed report, to read a result the system could not */
+  useEffect(() => {
+    if (!open || !imed || !patient?.vn || patient.pgxResult !== 'Waiting') return;
+    const mine = lookup.current;
+    findPatient(patient.hn).then((p) => {
+      if (mine !== lookup.current) return;
+      const genes = p.visits.find((v) => v.vn === patient.vn)?.genes || [];
+      setHis({ visits: p.visits, geneId: genes.length === 1 ? genes[0].id : '' });
+    }).catch(() => { /* the form works without it */ });
+  }, [open, imed, patient]);
+  const visit = his.visits?.find((v) => v.vn === d.vn);
+  const pickVisit = (vn) => {
+    const genes = his.visits.find((v) => v.vn === vn)?.genes || [];
+    const only = genes.length === 1 ? genes[0] : null;
+    setHis((h) => ({ ...h, geneId: only?.id || '' }));
+    fill(geneFields(only, d.patientCategory), ORDER, { vn });
+  };
+  const pickGene = (id) => {
+    setHis((h) => ({ ...h, geneId: id }));
+    fill(geneFields(visit.genes.find((g) => g.id === id), d.patientCategory), ORDER);
+  };
+
   /* marking a week "ติดตามไม่ได้" closes the case; undoing it reopens a case closed that way */
   const setWeek = (id, v) => setD((s) => {
     const was = !!s[`${id}Data`]?.lost;
@@ -99,11 +184,15 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
   const sched = scheduledWeeks(d.pgxResult, d.drug);
   const showFollow = started && d.pgxResult !== 'Waiting';
 
-  const setCategory = (c) => setD((s) => ({
-    ...s,
-    patientCategory: c,
-    pgxResult: c === 'pending' ? 'Waiting' : (s.pgxResult === 'Waiting' ? '' : s.pgxResult),
-  }));
+  const setCategory = (c) => {
+    setD((s) => ({
+      ...s,
+      patientCategory: c,
+      pgxResult: c === 'pending' ? 'Waiting' : (s.pgxResult === 'Waiting' ? '' : s.pgxResult),
+    }));
+    const order = visit?.genes.find((g) => g.id === his.geneId);
+    if (order) fill(geneFields(order, c), ORDER);
+  };
 
   const errors = useMemo(() => {
     const e = {};
@@ -115,15 +204,21 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
     return e;
   }, [d, started]);
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setTried(true);
     if (Object.keys(errors).length) {
       const first = e.currentTarget.querySelector('[aria-invalid="true"]');
       first?.focus();
       return;
     }
-    onSave(fromDraft(d));
+    /* the sheet stays open with everything typed when the save fails */
+    setSaving(true);
+    setSaveError('');
+    const problem = await onSave(fromDraft(d));
+    setSaving(false);
+    if (problem) setSaveError(problem);
   };
 
   const err = (k) => (tried ? errors[k] : undefined);
@@ -159,11 +254,26 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
             <h3><User size={16} aria-hidden /> ข้อมูลผู้ป่วยและยา</h3>
             <div className="grid-3">
               <Field label="HN" required error={err('hn')}>
-                <input className="input tabular" value={d.hn} onChange={(e) => set('hn', e.target.value)} placeholder="67-13-027371" aria-invalid={!!err('hn')} />
+                <span className="hn-row">
+                  <input
+                    className="input tabular" value={d.hn} placeholder="67-13-027371" aria-invalid={!!err('hn')}
+                    onChange={(e) => changeHn(e.target.value)}
+                    onKeyDown={(e) => { if (imed && e.key === 'Enter') { e.preventDefault(); searchHn(); } }}
+                  />
+                  {imed && <button type="button" className="btn btn-secondary" onClick={searchHn} disabled={!d.hn.trim() || his.loading}>{his.loading ? 'กำลังค้น…' : 'ค้นหา'}</button>}
+                </span>
               </Field>
-              <Field label="VN" required error={err('vn')}>
+              <Field label="VN" required error={err('vn')} className={his.visits?.length ? 'span-2' : ''}>
                 {/* HN is the person; VN pins the visit, so a gene test repeated another year is not mixed up */}
-                <input className="input tabular" value={d.vn || ''} onChange={(e) => set('vn', e.target.value)} placeholder="เลข visit ที่ส่งตรวจยีน" aria-invalid={!!err('vn')} />
+                {his.visits?.length ? (
+                  <select className="select tabular" value={d.vn || ''} onChange={(e) => pickVisit(e.target.value)} aria-invalid={!!err('vn')}>
+                    <option value="" disabled>— เลือก visit ({his.visits.length}) —</option>
+                    {d.vn && !visit && <option value={d.vn}>VN {d.vn} (ไม่พบใน iMed)</option>}
+                    {his.visits.map((v) => <option key={v.vn} value={v.vn}>{visitLabel(v)}</option>)}
+                  </select>
+                ) : (
+                  <input className="input tabular" value={d.vn || ''} onChange={(e) => set('vn', e.target.value)} placeholder={imed ? 'ค้นหา HN เพื่อเลือก visit' : 'เลข visit ที่ส่งตรวจยีน'} aria-invalid={!!err('vn')} />
+                )}
               </Field>
               <Field label="ชื่อ-นามสกุล">
                 <input className="input" value={d.name} onChange={(e) => set('name', e.target.value)} />
@@ -194,10 +304,15 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
                 </Field>
               )}
             </div>
+            <div aria-live="polite">
+              {his.error && <div className="callout over his-block">{his.error}</div>}
+              {his.visits?.length === 0 && <div className="callout plain his-block">ไม่พบ visit ของผู้ป่วยรายนี้ใน iMed กรอก VN เองได้</div>}
+            </div>
           </section>
 
           <section className="fs">
             <h3><Dna size={16} aria-hidden /> การตรวจยีน {gene}</h3>
+            {visit && <div style={{ marginBottom: 16 }}><GeneOrder genes={visit.genes} picked={his.geneId} onPick={pickGene} /></div>}
             <div className="grid-3">
               <Field label={started ? 'แพทย์ผู้สั่งใช้ยา' : 'แพทย์ผู้ส่งตรวจ'}>
                 <input className="input" value={d.orderingDoctor === 'ไม่ระบุแพทย์' ? '' : d.orderingDoctor} onChange={(e) => set('orderingDoctor', e.target.value)} placeholder="เช่น นพ.สมชาย รักดี" />
@@ -395,8 +510,9 @@ export default function PatientSheet({ user, open, patient, focusWeek, onClose, 
               กรอกช่องที่มีเครื่องหมาย * ให้ครบ ({Object.keys(errors).length} ช่อง)
             </span>
           )}
+          {saveError && <span className="small" role="alert" style={{ color: 'var(--over-ink)', marginRight: 'auto', alignSelf: 'center' }}>{saveError}</span>}
           <button type="button" className="btn btn-secondary" onClick={onClose}>ยกเลิก</button>
-          <button type="submit" className="btn btn-primary">{isEdit ? 'บันทึกการแก้ไข' : 'เพิ่มผู้ป่วย'}</button>
+          <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'กำลังบันทึก…' : isEdit ? 'บันทึกการแก้ไข' : 'เพิ่มผู้ป่วย'}</button>
         </div>
       </form>
     </dialog>

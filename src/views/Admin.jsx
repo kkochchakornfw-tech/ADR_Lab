@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Plus, Search, X, Pencil, Power } from 'lucide-react';
 import { Field, Empty, useToast } from '../components/ui.jsx';
-import { WEEKS, isActive } from '../lib/data.js';
+import { WEEKS, isActive, loadPatients, samplePatients } from '../lib/data.js';
 import { RESULTS, PRESETS } from '../lib/drugs.js';
+import { useServer } from '../lib/api.js';
+import { toDraft, fromDraft } from '../components/PatientSheet.jsx';
 import { findItem, itemKind, guessFromName, isDemoHis } from '../lib/his.js';
 
 const KIND_TH = { lab: 'Lab', drug: 'ยา', other: 'อื่น ๆ' };
@@ -77,6 +79,7 @@ function HisSearch({ taken, onAdd }) {
 function Editor({ initial, isNew, drugs, usedBy, onSave, onCancel }) {
   const [d, setD] = useState(() => ({ ...blank(), ...initial, codes: codesOf(initial || {}) }));
   const [tried, setTried] = useState(false);
+  const [problem, setProblem] = useState('');
   const set = (k, v) => setD((s) => ({ ...s, [k]: v }));
   const locked = !isNew && usedBy.total > 0; // renaming would detach the patients already on this drug
 
@@ -104,11 +107,11 @@ function Editor({ initial, isNew, drugs, usedBy, onSave, onCancel }) {
     weeks: RESULTS.some((r) => !(d.weeks[r.key] || []).length) ? 'เลือกอย่างน้อย 1 สัปดาห์ในทุกผลยีน' : '',
   };
   const err = (k) => (tried ? errors[k] : '');
-  const save = () => {
+  const save = async () => {
     setTried(true);
     if (Object.values(errors).some(Boolean)) return;
     const { labCodes, drugCodes, ...rest } = d;
-    onSave({ ...rest, name, gene: d.gene.trim(), short: d.short.trim() || name.slice(0, 5) });
+    setProblem((await onSave({ ...rest, name, gene: d.gene.trim(), short: d.short.trim() || name.slice(0, 5) })) || '');
   };
 
   const scheduleChanged = !isNew && !sameWeeks(d.weeks, initial.weeks);
@@ -188,6 +191,7 @@ function Editor({ initial, isNew, drugs, usedBy, onSave, onCancel }) {
         </fieldset>
 
         <div className="admin-foot">
+          {problem && <span className="small" role="alert" style={{ color: 'var(--over-ink)', marginRight: 'auto', alignSelf: 'center' }}>{problem}</span>}
           <button type="button" className="btn btn-secondary" onClick={onCancel}>ยกเลิก</button>
           <button type="button" className="btn btn-primary" onClick={save}>{isNew ? 'เพิ่มรายการ' : 'บันทึก'}</button>
         </div>
@@ -196,8 +200,42 @@ function Editor({ initial, isNew, drugs, usedBy, onSave, onCancel }) {
   );
 }
 
+/** Copy cases saved in this browser by the demo version into the database. Nothing is removed from the browser. */
+function BrowserImport({ patients, drugs, onImport }) {
+  const [local] = useState(() => {
+    const samples = new Set(samplePatients().map((p) => p.hn));
+    return (loadPatients() || []).filter((p) => !samples.has(p.hn));
+  });
+  const [state, setState] = useState({ busy: false, done: 0, errors: [] });
+  const todo = local.filter((p) => !patients.some((x) => x.id === p.id));
+  if (!todo.length && !state.done && !state.errors.length) return null;
+  const missing = [...new Set(todo.map((p) => p.drug))].filter((n) => !drugs.some((d) => d.name === n));
+  const run = async () => {
+    const errors = [];
+    let done = 0;
+    setState({ busy: true, done, errors });
+    for (const p of todo) {
+      try { await onImport(fromDraft(toDraft(p))); done += 1; } catch (e) { errors.push(`HN ${p.hn || '-'} ${p.name || ''}: ${e.message}`); }
+    }
+    setState({ busy: false, done, errors });
+  };
+  return (
+    <section className="callout plain" style={{ marginBottom: 16 }} aria-live="polite">
+      {state.done > 0 && <p>นำเข้าแล้ว {state.done} เคส</p>}
+      {todo.length > 0 && (
+        <>
+          <p>เบราว์เซอร์นี้มีเคสที่ยังไม่อยู่ในฐานข้อมูล {todo.length} เคส (ไม่นับข้อมูลตัวอย่าง): {todo.map((p) => p.name || p.hn).join(', ')}</p>
+          {missing.length > 0 && <p>เพิ่มยาเหล่านี้ในหน้านี้ก่อน: {missing.join(', ')}</p>}
+          <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} disabled={state.busy} onClick={run}>{state.busy ? 'กำลังนำเข้า…' : `นำเข้า ${todo.length} เคส`}</button>
+        </>
+      )}
+      {state.errors.map((e) => <p key={e} style={{ color: 'var(--over-ink)' }}>{e}</p>)}
+    </section>
+  );
+}
+
 /** Admin-only: the drugs/genes the app follows, their HIS item codes and call schedule. */
-export default function Admin({ drugs, patients, onChange }) {
+export default function Admin({ drugs, patients, onChange, onImport }) {
   const toast = useToast();
   const [editing, setEditing] = useState(null); // { initial?, isNew }
   const usage = (name) => {
@@ -205,16 +243,18 @@ export default function Admin({ drugs, patients, onChange }) {
     return { total: l.length, active: l.filter(isActive).length };
   };
 
-  const save = (entry) => {
+  const save = async (entry) => {
     const list = editing.isNew ? [...drugs, entry] : drugs.map((x) => (x.name === editing.initial.name ? entry : x));
-    onChange(list);
+    const problem = await onChange(list);
+    if (problem) return problem;
     setEditing(null);
     toast(editing.isNew ? `เพิ่ม ${entry.name} แล้ว` : `บันทึก ${entry.name} แล้ว`);
+    return undefined;
   };
-  const toggle = (d) => {
-    const prev = drugs;
-    onChange(drugs.map((x) => (x.name === d.name ? { ...x, active: !x.active } : x)));
-    toast(d.active ? `ปิดใช้งาน ${d.name} แล้ว` : `เปิดใช้งาน ${d.name} แล้ว`, { label: 'เลิกทำ', run: () => onChange(prev) });
+  const toggle = async (d) => {
+    const problem = await onChange(drugs.map((x) => (x.name === d.name ? { ...x, active: !x.active } : x)));
+    if (problem) { toast(problem); return; }
+    toast(d.active ? `ปิดใช้งาน ${d.name} แล้ว` : `เปิดใช้งาน ${d.name} แล้ว`, { label: 'เลิกทำ', run: async () => { const p = await onChange(drugs); if (p) toast(p); } });
   };
 
   return (
@@ -229,9 +269,11 @@ export default function Admin({ drugs, patients, onChange }) {
 
       {isDemoHis && (
         <div className="callout plain" style={{ marginBottom: 16 }}>
-          โหมดสาธิต: ค้นจากข้อมูลตัวอย่างของตาราง ite (เช่น M513, M321, M572, O310) ยังไม่ได้เชื่อม HIS จริง · การตั้งค่าเก็บในเบราว์เซอร์เครื่องนี้
+          โหมดสาธิต: ค้นจากข้อมูลตัวอย่างของตาราง ite (เช่น M513, M321, M572, O310) ยังไม่ได้เชื่อม HIS จริง{useServer ? '' : ' · การตั้งค่าเก็บในเบราว์เซอร์เครื่องนี้'}
         </div>
       )}
+
+      {useServer && <BrowserImport patients={patients} drugs={drugs} onImport={onImport} />}
 
       {editing && (
         <Editor

@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, LogIn } from 'lucide-react';
-import { checkLogin } from '../lib/auth.js';
+import { signIn } from '../lib/auth.js';
+import { api, useServer } from '../lib/api.js';
 
 /* A still pill box that shows what the app does: two weeks recorded, today's lid open */
 const DEMO = [
@@ -17,15 +18,27 @@ export default function Login({ onLogin }) {
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
   const [phase, setPhase] = useState('idle'); // idle | wrong | opening
+  const [busy, setBusy] = useState(false);
+  const [imed, setImed] = useState(false); // iMed accounts are set up on this server
+  useEffect(() => { if (useServer) api.loginInfo().then((r) => setImed(!!r.imed)).catch(() => {}); }, []);
   const idRef = useRef(null);
   const pwRef = useRef(null);
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    if (phase === 'opening') return;
+    if (phase === 'opening' || busy) return;
     if (!id.trim()) { setError('กรอกรหัสพนักงาน'); idRef.current?.focus(); return; }
     if (!pw) { setError('กรอกรหัสผ่าน'); pwRef.current?.focus(); return; }
-    const user = checkLogin(id, pw);
+    setBusy(true);
+    let user;
+    try {
+      user = await signIn(id, pw);
+    } catch (err) {
+      setError(err.message);
+      return;
+    } finally {
+      setBusy(false);
+    }
     if (!user) {
       setError('รหัสพนักงานหรือรหัสผ่านไม่ถูกต้อง');
       setPhase('idle');
@@ -60,7 +73,10 @@ export default function Login({ onLogin }) {
             <div className="brand-name">ติดตาม ADR · PGx</div>
             <div className="brand-sub">แผนกเภสัชกรรม โรงพยาบาลกรุงเทพสิริโรจน์</div>
           </div>
-          <h1>เข้าสู่ระบบ</h1>
+          <div>
+            <h1>เข้าสู่ระบบ</h1>
+            {imed && <p className="login-hint">ใช้รหัสพนักงานและรหัสผ่านเดียวกับ iMed</p>}
+          </div>
 
           <label className="field">
             <span>รหัสพนักงาน</span>
@@ -72,7 +88,7 @@ export default function Login({ onLogin }) {
           </label>
 
           <label className="field">
-            <span>รหัสผ่าน</span>
+            <span>{imed ? 'รหัสผ่าน iMed' : 'รหัสผ่าน'}</span>
             <span className="pw-wrap">
               <input
                 ref={pwRef} className="input" name="password" type={show ? 'text' : 'password'} autoComplete="current-password"
@@ -87,7 +103,7 @@ export default function Login({ onLogin }) {
 
           <p id="login-err" className="login-err" role="alert">{error}</p>
 
-          <button type="submit" className="btn btn-primary login-submit" disabled={phase === 'opening'}>
+          <button type="submit" className="btn btn-primary login-submit" disabled={busy || phase === 'opening'}>
             <LogIn size={16} aria-hidden /> {phase === 'opening' ? 'กำลังเข้าสู่ระบบ' : 'เข้าสู่ระบบ'}
           </button>
         </form>

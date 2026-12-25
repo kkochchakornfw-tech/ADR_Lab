@@ -1,10 +1,13 @@
+import { api, useServer } from "./api.js";
+
 /**
  * Staff sign-in.
  *
- * This app has no server, so accounts live here and are checked in the browser.
- * That keeps casual users out of the screen, but anyone who opens the source can
- * read this list: it is not real security. When the hospital connects the app to
- * its own login service, replace `checkLogin` with a call to that service.
+ * With the server (see api.js) people sign in with their iMed account
+ * (api/his.php), or with table `staff` when iMed is not set up in api/config.php.
+ *
+ * STAFF below is only for demo mode, checked in the browser. Anyone who opens the
+ * source can read this list: it is not real security.
  *
  * Add one line per pharmacist. `id` is the employee number, `name` is what gets
  * filled into "เภสัชกรผู้ติดตาม". `role: "admin"` can open the drug settings page.
@@ -16,7 +19,18 @@ export const STAFF = [
 
 const SESSION_KEY = "adr_app_session";
 
-export function checkLogin(id, password) {
+/** Resolves the user, or null when the id or password is wrong. Throws when the server cannot answer. */
+export async function signIn(id, password) {
+  if (!useServer) return checkLogin(id, password);
+  try {
+    return await api.login(id, password);
+  } catch (e) {
+    if (e.status === 401) return null;
+    throw e;
+  }
+}
+
+function checkLogin(id, password) {
   const u = STAFF.find((s) => s.id === id.trim() && s.password === password);
   return u ? { id: u.id, name: u.name, role: u.role || "staff" } : null;
 }

@@ -10,7 +10,38 @@
 // Without VITE_HIS_API the app uses DEMO_ITE below: a few rows copied from an `ite` export,
 // only the columns this app reads.
 
+import { api, useServer } from './api.js';
+
 const API = import.meta.env?.VITE_HIS_API || '';
+
+/* Made-up patient for demo mode: one visit per situation the form has to handle */
+const gene = (id, code, doctor, orderDate, resultDate, results) => ({
+  id, code, doctor, orderDate, resultDate, name: DEMO_ITE.find((r) => r.item_code === code).common_name,
+  results: results.map(([name, value]) => ({ name, value })),
+  result: results.map(([, v]) => (v.match(/^(Positive|Negative)/) || [''])[0]).find(Boolean) || '',
+});
+const demoPatient = () => ({
+  hn: '67-26-000001', name: 'นายทดสอบ ตัวอย่าง', dob: '1970-05-20', phone: '080-000-0001',
+  visits: [
+    { vn: '6900000005', an: '', date: '2026-12-20', time: '09:10', genes: [gene('5', 'O310', 'พญ.ตัวอย่าง สาม', '2026-12-20', '', [])] },
+    { vn: '6900000004', an: '', date: '2026-11-02', time: '13:45', genes: [] },
+    { vn: '6900000003', an: '690000001', date: '2026-09-16', time: '19:04', genes: [
+      gene('3', 'M513', 'นพ.ตัวอย่าง หนึ่ง', '2026-09-18', '2026-09-20', [['Method', 'Real-time SSP-PCR'], ['Specimen', 'EDTA whole blood'], ['HLA-B*5801', 'Negative']]),
+    ] },
+    { vn: '6900000002', an: '', date: '2026-08-08', time: '10:14', genes: [
+      gene('1', 'M513', 'นพ.ตัวอย่าง หนึ่ง', '2026-08-08', '2026-08-10', [['Method', 'HLA-B gene sequencing'], ['HLA-B*5801', 'Positive\nPredicted phenotype: Significantly increased risk of allopurinol-induced SCAR.']]),
+      gene('2', 'M321', 'พญ.ตัวอย่าง สอง', '2026-08-08', '2026-08-11', [['HLA-B*1502', 'Negative']]),
+    ] },
+  ],
+});
+
+/** One patient by HN with every visit and its gene tests (server: api/his-visits.php). Throws a readable message. */
+export async function findPatient(hn) {
+  if (useServer) return api.hisPatient(hn);
+  await new Promise((r) => setTimeout(r, 250));
+  if (hn === '67-26-000001') return demoPatient();
+  throw new Error('ไม่พบ HN นี้ในข้อมูลสาธิต ลองใช้ 67-26-000001');
+}
 
 const DEMO_ITE = [
   { item_id: '318080110370045501', item_code: 'M775', common_name: 'Pharmacogenetics in TPMT (RAMA)', fix_item_type_id: '1', active: '0', modify_date: '2023-11-17' },
