@@ -35,7 +35,7 @@ const demoPatient = () => ({
   ],
 });
 
-/** One patient by HN with every visit and its gene tests (server: api/his-visits.php). Throws a readable message. */
+/** One patient by HN with every visit and its gene tests (server: server/his.js). Throws a readable message. */
 export async function findPatient(hn) {
   if (useServer) return api.hisPatient(hn);
   await new Promise((r) => setTimeout(r, 250));

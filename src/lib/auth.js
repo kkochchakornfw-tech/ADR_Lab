@@ -4,7 +4,7 @@ import { api, useServer } from "./api.js";
  * Staff sign-in.
  *
  * With the server (see api.js) people sign in with their iMed account
- * (api/his.php), or with table `staff` when iMed is not set up in api/config.php.
+ * (server/his.js), or with table `staff` when iMed is not set up in .env.
  *
  * STAFF below is only for demo mode, checked in the browser. Anyone who opens the
  * source can read this list: it is not real security.

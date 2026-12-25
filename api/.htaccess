@@ -1,3 +1,0 @@
-# every request goes to index.php; other PHP files are not reachable directly
-RewriteEngine On
-RewriteRule !^index\.php$ index.php [L]

@@ -1,7 +1,7 @@
-// Server storage (PHP + MariaDB, see /api). Used when VITE_API_URL is set at build time:
-//   npm run build   -> .env.production  (./api next to index.html)
-//   npm run dev:db  -> .env.db          (/api, proxied to `npm run api`)
-// Without it (npm run dev) the app keeps everything in this browser, as a demo.
+// Server storage (Node + MariaDB, see /server). Used when VITE_API_URL is set:
+//   npm run dev                  -> .env.db
+//   npm run build, npm start     -> .env.production
+// Without it (npm run demo) the app keeps everything in this browser, as a demo.
 
 const API = (import.meta.env?.VITE_API_URL || '').replace(/\/$/, '');
 export const useServer = !!API;

@@ -1,9 +1,6 @@
 node_modules
 dist
 
-# database password of this machine
-api/config.php
-
 .impeccable/review
 
 # local tooling, not part of the app
@@ -11,5 +8,9 @@ unslop/
 .impeccable/
 .claude/settings.local.json
 
-# install folder for another computer (built from the app)
+# old PHP install folder
 adr-pgx-install/
+
+# passwords of this computer
+.env
+.env.local
