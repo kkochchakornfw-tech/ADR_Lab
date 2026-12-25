@@ -26,6 +26,16 @@ npm run dev
 - `npm run dev` = โหมดสาธิต ข้อมูลอยู่ใน localStorage ของเบราว์เซอร์
 - `npm run build` = ใช้งานจริง ข้อมูลอยู่ใน MariaDB ผ่าน API (PHP) ในโฟลเดอร์ `api/`
 
+## ติดตั้งและอัปเดตเครื่องโรงพยาบาลด้วย git
+
+เครื่องนั้นต้องมี XAMPP และ Git (ไม่ต้องมี Node.js)
+
+1. ครั้งแรก: `git clone https://github.com/kkochchakornfw-tech/ADR_Lab.git` ไว้นอก `htdocs` แล้วดับเบิลคลิก `update.bat`
+2. ครั้งแรก: Import `database/adr_pgx.sql` ใน phpMyAdmin แล้วรัน `tools\setup-xampp.php` และ `tools\setup-his.php` ตามหัวข้อด้านล่าง
+3. ครั้งต่อไป: ดับเบิลคลิก `update.bat` อย่างเดียว (`config.php` และฐานข้อมูลไม่ถูกแตะ) ถ้ามีไฟล์ `database/update_*.sql` ใหม่ ให้ Import ด้วย
+
+ผู้พัฒนา: รัน `npm run release` ก่อน commit ทุกครั้งที่แก้หน้าจอ เพราะเครื่องโรงพยาบาลใช้ไฟล์ในโฟลเดอร์ `release/`
+
 ## ติดตั้งบน XAMPP
 
 1. phpMyAdmin > Import > `database/adr_pgx.sql` (ข้ามได้ถ้ามีฐานข้อมูล `adr_pgx` แล้ว)

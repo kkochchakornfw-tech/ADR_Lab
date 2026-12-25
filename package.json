@@ -8,6 +8,7 @@
     "dev:db": "vite --mode db",
     "api": "C:\\xampp\\php\\php.exe -S 127.0.0.1:8010 api/index.php",
     "build": "vite build",
+    "release": "vite build --outDir release --emptyOutDir",
     "preview": "vite preview"
   },
   "dependencies": {
